@@ -1,0 +1,5 @@
+The project should contain three pages:
+
+1. A page displaying measure results at the national level by state. The user should be able to navigate the measure/owner hierarchy, select a measure, and see results on a map of the United States. The page should also show results by year in graph form. The page should allow the user to click on a state and proceed to page #2.
+2. A page displaying measure results at the state level by county. Results should be shown on a map of the state and on a graph by year. The user's selections from page 1 should persist, but the selection controls should allow the user to change their selection without leaving the page to start over. Clicking on a county should advance the user to page #3.
+3. A page displaying the measure locations within the county. Results should be shown on a map of the county. The user's selections from page 2 should persist, but the selection controls should allow the user to change their selection without leaving the page to start over.
