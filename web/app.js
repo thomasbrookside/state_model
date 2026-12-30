@@ -4,7 +4,6 @@ const stateByName = Object.fromEntries(Object.entries(stateNames).map(([k,v])=>[
 const params = new URLSearchParams(location.search);
 const page = document.body.dataset.page;
 const openedYear = new Date().getFullYear();
-const earliestVisibleYear = openedYear - 9;
 let choices = [], states = [], counties = [], stateYears = [], countyYears = [], locations = [], locationsCache = new Map(), boundaries = null, stateOutline = null, map = null, shapeLayer = null, locationLayer = null, selectedYear = null, playTimer = null;
 let stateCode = params.get('state') || '01', countyCode = params.get('county') || '';
 let measureKey = params.get('measure') || '';
@@ -111,7 +110,7 @@ function go(file,extra={}){const q=new URLSearchParams({measure:measureKey,state
 function chartValues(){
   const source=page==='national'?stateYears:countyYears;
   const key=page==='national'?null:page==='state'?stateCode:countyCode;
-  const vals=new Map();for(const r of source){const year=Number(r.year);if(r.measure_id!==measureKey||year<earliestVisibleYear||year>openedYear)continue;if(key&&!(page==='state'?r.geo_id.startsWith(key):r.geo_id===key))continue;vals.set(year,(vals.get(year)||0)+Number(r.value));}
+  const vals=new Map();for(const r of source){const year=Number(r.year);if(r.measure_id!==measureKey)continue;if(key&&!(page==='state'?r.geo_id.startsWith(key):r.geo_id===key))continue;vals.set(year,(vals.get(year)||0)+Number(r.value));}
   return [...vals].sort((a,b)=>a[0]-b[0]);
 }
 function renderChart(){

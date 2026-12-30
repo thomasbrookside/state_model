@@ -19,6 +19,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent
 PIPE = ROOT / "data-pipeline"
 WEB_DATA = ROOT / "web" / "data"
+DATA_YEAR_LIMIT = 10
 
 
 def read_json(path: Path, default: Any = None) -> Any:
@@ -147,6 +148,8 @@ def read_id_file(path: Path, measure_ids: set[str] | None = None) -> set[str]:
 
 
 def main() -> int:
+    current_year = datetime.now(timezone.utc).year
+    first_included_year = current_year - DATA_YEAR_LIMIT
     options_path = ROOT / "web" / "measure_options.csv"
     with options_path.open(encoding="utf-8-sig", newline="") as handle:
         options = list(csv.DictReader(handle))
@@ -163,29 +166,37 @@ def main() -> int:
     }
     for measure_id, folder in sources.items():
         out = folder
-        add_rows(states, measure_id, read_count_rows(out / "state_counts.json", "state_fips"))
-        add_rows(counties, measure_id, read_count_rows(out / "county_counts.json", "county_fips"))
-        if measure_id != "epa_echo_facilities":
+        if measure_id == "epa_echo_facilities":
+            add_rows(states, measure_id, read_count_rows(out / "state_counts.json", "state_fips"))
+            add_rows(counties, measure_id, read_count_rows(out / "county_counts.json", "county_fips"))
+        else:
             for path, geo_key, target in (
                 (out / "state_counts_by_year.json", "state_fips", state_years),
                 (out / "county_counts_by_year.json", "county_fips", county_years),
             ):
                 for row in read_json(path, []):
-                    target.append({"measure_id": measure_id, "geo_id": str(row[geo_key]),
-                                   "year": int(row["measure_year"]), "value": int(row["measure_value"])})
+                    year = int(row["measure_year"])
+                    if first_included_year <= year <= current_year:
+                        target.append({"measure_id": measure_id, "geo_id": str(row[geo_key]),
+                                       "year": year, "value": int(row["measure_value"])})
+
+    # Annual measures use the same 10-year window for aggregate map totals.
+    for measure_id, source, target in (
+        ("echo_effluent_violations", state_years, states),
+        ("echo_effluent_violations", county_years, counties),
+    ):
+        totals: Counter[str] = Counter()
+        for row in source:
+            if row["measure_id"] == measure_id:
+                totals[row["geo_id"]] += row["value"]
+        add_rows(target, measure_id, totals)
 
     air = PIPE / "ICIS Air Violations" / "data" / "output"
     locations = read_locations()
     air_ids = read_id_file(air / "facility_registry_ids.json", {"icis_air_violations_hpv", "icis_air_violations_frv"})
-    air_state: dict[str, set[str]] = defaultdict(set)
-    air_county: dict[str, set[str]] = defaultdict(set)
     air_state_year: dict[tuple[str, int], set[str]] = defaultdict(set)
     air_county_year: dict[tuple[str, int], set[str]] = defaultdict(set)
-    for registry in air_ids:
-        loc = locations.get(registry)
-        if loc:
-            air_state[loc["state"]].add(registry)
-            air_county[loc["county"]].add(registry)
+    air_location_years: dict[str, set[int]] = defaultdict(set)
     for row in read_json(air / "facility_registry_years.json", []):
         registry = str(row.get("registry_id", ""))
         loc = locations.get(registry)
@@ -194,14 +205,23 @@ def main() -> int:
                 year = int(row["measure_year"])
             except (KeyError, TypeError, ValueError):
                 continue
+            if not first_included_year <= year <= current_year:
+                continue
             air_state_year[(loc["state"], year)].add(registry)
             air_county_year[(loc["county"], year)].add(registry)
-    add_rows(states, "icis_air_violations", Counter({geo: len(ids) for geo, ids in air_state.items()}))
-    add_rows(counties, "icis_air_violations", Counter({geo: len(ids) for geo, ids in air_county.items()}))
+            air_location_years[registry].add(year)
     state_years.extend({"measure_id": "icis_air_violations", "geo_id": geo, "year": year, "value": len(ids)}
                        for (geo, year), ids in sorted(air_state_year.items()))
     county_years.extend({"measure_id": "icis_air_violations", "geo_id": geo, "year": year, "value": len(ids)}
                         for (geo, year), ids in sorted(air_county_year.items()))
+    air_state_totals: Counter[str] = Counter()
+    air_county_totals: Counter[str] = Counter()
+    for registry, years in air_location_years.items():
+        loc = locations[registry]
+        air_state_totals[loc["state"]] += len(years)
+        air_county_totals[loc["county"]] += len(years)
+    add_rows(states, "icis_air_violations", air_state_totals)
+    add_rows(counties, "icis_air_violations", air_county_totals)
 
     location_sets: dict[str, dict[str, float]] = {}
     location_years: dict[str, dict[str, set[int]]] = defaultdict(lambda: defaultdict(set))
@@ -217,20 +237,27 @@ def main() -> int:
                 if registry:
                     effluent_ids.add(registry)
                     try:
-                        location_years["echo_effluent_violations"][registry].add(int(date[:4]))
+                        year = int(date[:4])
+                        if first_included_year <= year <= current_year:
+                            location_years["echo_effluent_violations"][registry].add(year)
                     except (TypeError, ValueError):
                         pass
-    location_sets["echo_effluent_violations"] = {key: 1 for key in effluent_ids}
+    location_sets["echo_effluent_violations"] = {
+        key: 1 for key in effluent_ids if location_years["echo_effluent_violations"].get(key)
+    }
 
-    location_sets["icis_air_violations"] = {key: 1 for key in air_ids}
     for row in read_json(air / "facility_registry_years.json", []):
         measure_id = str(row.get("measure_id", ""))
         registry = str(row.get("registry_id", ""))
         if measure_id.startswith("icis_air_violations_") and registry:
             try:
-                location_years["icis_air_violations"][registry].add(int(row["measure_year"]))
+                year = int(row["measure_year"])
+                if first_included_year <= year <= current_year:
+                    location_years["icis_air_violations"][registry].add(year)
             except (KeyError, TypeError, ValueError):
                 pass
+    location_sets["icis_air_violations"] = {key: 1 for key in air_location_years}
+    location_years["icis_air_violations"] = air_location_years
 
     rsei_path = PIPE / "RSEI Weighted Facilities" / "data" / "output" / "rsei_weighted_facilities.csv"
     rsei_weights: Counter[str] = Counter()
@@ -293,6 +320,7 @@ def main() -> int:
         "location_rows": {key: sum(1 for registry in value if registry in locations) for key, value in location_sets.items()},
         "location_chunks": location_chunks,
         "yearly_measure_ids": sorted({row["measure_id"] for row in state_years}),
+        "year_window": {"first_included_year": first_included_year, "last_included_year": current_year},
         "inputs": "Local outputs under data-pipeline/*/data/output",
     })
     print(f"Wrote compact web objects to {WEB_DATA}")
