@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Export compact static-site data from the local EPA pipeline outputs.
+
+Run after the relevant pipeline scripts. Only app-ready values and the small
+location fields used by the maps are written to web/data; pipeline inputs and
+working files remain under ignored data-pipeline/**/data directories.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import shutil
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent
+PIPE = ROOT / "data-pipeline"
+WEB_DATA = ROOT / "web" / "data"
+
+
+def read_json(path: Path, default: Any = None) -> Any:
+    if not path.exists():
+        return default
+    with path.open(encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def write_json(path: Path, value: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        json.dump(value, handle, separators=(",", ":"), ensure_ascii=False)
+        handle.write("\n")
+
+
+def read_count_rows(path: Path, geo_key: str, year: int | None = None) -> Counter[str]:
+    rows = read_json(path, [])
+    result: Counter[str] = Counter()
+    for row in rows:
+        if year is not None and int(row.get("measure_year", -1)) != year:
+            continue
+        code = row.get(geo_key)
+        if code:
+            result[str(code)] += int(row.get("measure_value", 0))
+    return result
+
+
+def add_rows(target: list[dict[str, Any]], measure_id: str, values: Counter[str]) -> None:
+    target.extend({"measure_id": measure_id, "geo_id": geo, "value": value}
+                  for geo, value in sorted(values.items()))
+
+
+def read_locations() -> dict[str, dict[str, Any]]:
+    base = PIPE / "EPA ECHO Facilities" / "data" / "output" / "locations"
+    locations: dict[str, dict[str, Any]] = {}
+    for path in sorted(base.glob("*.json")):
+        for row in read_json(path, []):
+            source_id = str(row.get("source_id", ""))
+            if source_id and row.get("latitude") is not None and row.get("longitude") is not None:
+                locations[source_id] = {
+                    "id": source_id,
+                    "name": row.get("facility_name") or "EPA facility",
+                    "state": str(row.get("state_fips", "")),
+                    "county": str(row.get("county_fips", "")),
+                    "lat": row["latitude"],
+                    "lon": row["longitude"],
+                }
+    return locations
+
+
+def build_boundaries() -> dict[str, Any]:
+    """Simplify TIGER county shapes and dissolve them into state shapes."""
+    from shapely.geometry import shape, mapping
+    from shapely.ops import unary_union
+
+    shp = PIPE / "shared-data" / "geography" / "tiger" / "2026" / "shapefile" / "tl_2026_us_county.shp"
+    if not shp.exists():
+        raise FileNotFoundError(f"Census TIGER county shapefile is missing: {shp}")
+    county_features = []
+    state_geometries: dict[str, list[Any]] = defaultdict(list)
+    state_names: dict[str, str] = {}
+    try:
+        import shapefile
+        reader = shapefile.Reader(str(shp))
+        fields = [field[0] for field in reader.fields[1:]]
+        records = ((dict(zip(fields, item.record)), item.shape.__geo_interface__)
+                   for item in reader.iterShapeRecords())
+    except ImportError:
+        # QGIS/OSGeo Python installations expose the same TIGER shapes via GDAL.
+        from osgeo import ogr
+        source = ogr.Open(str(shp))
+        if source is None:
+            raise RuntimeError(f"Could not open Census TIGER shapefile: {shp}")
+        layer = source.GetLayer(0)
+        def ogr_records():
+            for feature in layer:
+                props = {key: feature.GetField(key) for key in ("STATEFP", "COUNTYFP", "NAME")}
+                yield props, json.loads(feature.GetGeometryRef().ExportToJson())
+        records = ogr_records()
+    for props, geometry in records:
+        state = str(props["STATEFP"]).zfill(2)
+        county = state + str(props["COUNTYFP"]).zfill(3)
+        geom = shape(geometry).simplify(0.004, preserve_topology=True)
+        state_geometries[state].append(geom)
+        state_names[state] = state
+        county_features.append({
+            "type": "Feature", "id": county,
+            "properties": {"NAME": str(props.get("NAME", "")), "STATEFP": state, "COUNTYFP": county[-3:]},
+            "geometry": mapping(geom),
+        })
+    state_features = []
+    for state, geometries in sorted(state_geometries.items()):
+        merged = unary_union(geometries).simplify(0.004, preserve_topology=True)
+        state_features.append({"type": "Feature", "id": state,
+                               "properties": {"name": state_names[state], "STATEFP": state},
+                               "geometry": mapping(merged)})
+    return {
+        "states": {"type": "FeatureCollection", "features": state_features},
+        "counties": {"type": "FeatureCollection", "features": county_features},
+        "source": "U.S. Census Bureau 2026 TIGER/Line Counties; simplified for web display",
+    }
+
+
+def read_id_file(path: Path, measure_ids: set[str] | None = None) -> set[str]:
+    values = set()
+    for row in read_json(path, []):
+        if measure_ids is None or row.get("measure_id") in measure_ids:
+            registry_id = row.get("registry_id") or row.get("source_id")
+            if registry_id:
+                values.add(str(registry_id))
+    return values
+
+
+def main() -> int:
+    options_path = ROOT / "web" / "measure_options.csv"
+    with options_path.open(encoding="utf-8-sig", newline="") as handle:
+        options = list(csv.DictReader(handle))
+    if not options or any(not row.get("measure_key") for row in options):
+        raise ValueError("measure_options.csv needs at least one row with a measure_key")
+
+    states: list[dict[str, Any]] = []
+    counties: list[dict[str, Any]] = []
+    state_years: list[dict[str, Any]] = []
+    county_years: list[dict[str, Any]] = []
+    sources = {
+        "epa_echo_facilities": PIPE / "EPA ECHO Facilities" / "data" / "output",
+        "echo_effluent_violations": PIPE / "ECHO Effluent Violations" / "data" / "output",
+    }
+    for measure_id, folder in sources.items():
+        out = folder
+        add_rows(states, measure_id, read_count_rows(out / "state_counts.json", "state_fips"))
+        add_rows(counties, measure_id, read_count_rows(out / "county_counts.json", "county_fips"))
+        if measure_id != "epa_echo_facilities":
+            for path, geo_key, target in (
+                (out / "state_counts_by_year.json", "state_fips", state_years),
+                (out / "county_counts_by_year.json", "county_fips", county_years),
+            ):
+                for row in read_json(path, []):
+                    target.append({"measure_id": measure_id, "geo_id": str(row[geo_key]),
+                                   "year": int(row["measure_year"]), "value": int(row["measure_value"])})
+
+    air = PIPE / "ICIS Air Violations" / "data" / "output"
+    locations = read_locations()
+    air_ids = read_id_file(air / "facility_registry_ids.json", {"icis_air_violations_hpv", "icis_air_violations_frv"})
+    air_state: dict[str, set[str]] = defaultdict(set)
+    air_county: dict[str, set[str]] = defaultdict(set)
+    air_state_year: dict[tuple[str, int], set[str]] = defaultdict(set)
+    air_county_year: dict[tuple[str, int], set[str]] = defaultdict(set)
+    for registry in air_ids:
+        loc = locations.get(registry)
+        if loc:
+            air_state[loc["state"]].add(registry)
+            air_county[loc["county"]].add(registry)
+    for row in read_json(air / "facility_registry_years.json", []):
+        registry = str(row.get("registry_id", ""))
+        loc = locations.get(registry)
+        if loc:
+            try:
+                year = int(row["measure_year"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            air_state_year[(loc["state"], year)].add(registry)
+            air_county_year[(loc["county"], year)].add(registry)
+    add_rows(states, "icis_air_violations", Counter({geo: len(ids) for geo, ids in air_state.items()}))
+    add_rows(counties, "icis_air_violations", Counter({geo: len(ids) for geo, ids in air_county.items()}))
+    state_years.extend({"measure_id": "icis_air_violations", "geo_id": geo, "year": year, "value": len(ids)}
+                       for (geo, year), ids in sorted(air_state_year.items()))
+    county_years.extend({"measure_id": "icis_air_violations", "geo_id": geo, "year": year, "value": len(ids)}
+                        for (geo, year), ids in sorted(air_county_year.items()))
+
+    location_sets: dict[str, dict[str, float]] = {}
+    location_years: dict[str, dict[str, set[int]]] = defaultdict(lambda: defaultdict(set))
+    location_sets["epa_echo_facilities"] = {key: 1 for key in locations}
+
+    effluent_ids: set[str] = set()
+    effluent_path = PIPE / "ECHO Effluent Violations" / "data" / "output" / "e90_violations_by_facility.csv"
+    if effluent_path.exists():
+        with effluent_path.open(encoding="utf-8-sig", newline="") as handle:
+            for row in csv.DictReader(handle):
+                registry = str(row.get("registry_id", ""))
+                date = str(row.get("monitoring_period_end_date", ""))
+                if registry:
+                    effluent_ids.add(registry)
+                    try:
+                        location_years["echo_effluent_violations"][registry].add(int(date[:4]))
+                    except (TypeError, ValueError):
+                        pass
+    location_sets["echo_effluent_violations"] = {key: 1 for key in effluent_ids}
+
+    location_sets["icis_air_violations"] = {key: 1 for key in air_ids}
+    for row in read_json(air / "facility_registry_years.json", []):
+        measure_id = str(row.get("measure_id", ""))
+        registry = str(row.get("registry_id", ""))
+        if measure_id.startswith("icis_air_violations_") and registry:
+            try:
+                location_years["icis_air_violations"][registry].add(int(row["measure_year"]))
+            except (KeyError, TypeError, ValueError):
+                pass
+
+    rsei_path = PIPE / "RSEI Weighted Facilities" / "data" / "output" / "rsei_weighted_facilities.csv"
+    rsei_weights: Counter[str] = Counter()
+    if rsei_path.exists():
+        with rsei_path.open(encoding="utf-8-sig", newline="") as handle:
+            for row in csv.DictReader(handle):
+                registry = row.get("REGISTRY_ID", "")
+                if registry and row.get("RSEI_INHALATION_WEIGHT"):
+                    rsei_weights[registry] += float(row["RSEI_INHALATION_WEIGHT"])
+    location_sets["rsei_weighted_facilities"] = dict(rsei_weights)
+    rsei_state: Counter[str] = Counter()
+    rsei_county: Counter[str] = Counter()
+    for registry, value in rsei_weights.items():
+        loc = locations.get(registry)
+        if loc:
+            rsei_state[loc["state"]] += value
+            rsei_county[loc["county"]] += value
+    add_rows(states, "rsei_weighted_facilities", rsei_state)
+    add_rows(counties, "rsei_weighted_facilities", rsei_county)
+
+    location_chunks: dict[str, int] = {}
+    for measure_id, measure_locations in location_sets.items():
+        legacy = WEB_DATA / "locations" / f"{measure_id}.json"
+        if legacy.exists():
+            legacy.unlink()
+        measure_dir = WEB_DATA / "locations" / measure_id
+        if measure_dir.exists():
+            shutil.rmtree(measure_dir)
+        by_state: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for registry, value in measure_locations.items():
+            loc = locations.get(registry)
+            if loc:
+                row = {**loc, "value": value}
+                years = location_years.get(measure_id, {}).get(registry)
+                if years:
+                    row["years"] = sorted(years)
+                by_state[loc["state"]].append(row)
+        index: dict[str, list[str]] = {}
+        chunk_count = 0
+        for state, rows in sorted(by_state.items()):
+            index[state] = []
+            for offset in range(0, len(rows), 20_000):
+                filename = f"{state}-{offset // 20_000:03d}.json"
+                write_json(measure_dir / filename, rows[offset:offset + 20_000])
+                index[state].append(filename)
+                chunk_count += 1
+        write_json(measure_dir / "index.json", index)
+        location_chunks[measure_id] = chunk_count
+
+    write_json(WEB_DATA / "states.json", states)
+    write_json(WEB_DATA / "counties.json", counties)
+    annual_ids = {"echo_effluent_violations", "icis_air_violations"}
+    state_years = [row for row in state_years if row["measure_id"] in annual_ids]
+    county_years = [row for row in county_years if row["measure_id"] in annual_ids]
+    write_json(WEB_DATA / "state_years.json", state_years)
+    write_json(WEB_DATA / "county_years.json", county_years)
+    write_json(WEB_DATA / "boundaries.json", build_boundaries())
+    write_json(WEB_DATA / "manifest.json", {
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "location_rows": {key: sum(1 for registry in value if registry in locations) for key, value in location_sets.items()},
+        "location_chunks": location_chunks,
+        "yearly_measure_ids": sorted({row["measure_id"] for row in state_years}),
+        "inputs": "Local outputs under data-pipeline/*/data/output",
+    })
+    print(f"Wrote compact web objects to {WEB_DATA}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

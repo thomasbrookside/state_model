@@ -1,0 +1,25 @@
+# Static measure viewer
+
+The pages in this folder are a static site for GitHub Pages. `index.html` is the national by state page; `state.html` shows a selected state's counties; and `county.html` shows locations in the selected county over OpenStreetMap tiles. The measure selection and geographic path are carried in the page URL.
+
+## Build and publish data
+
+Pipeline downloads, source tables, scratch data, and full pipeline outputs stay in the ignored `data-pipeline/*/data/` folders. The compact objects required by the site are written to the tracked `web/data/` folder by `build_web_data.py`.
+
+Run the pipelines you need first, then from the repository root run:
+
+```powershell
+python build_web_data.py
+```
+
+The exporter reads existing pipeline outputs and the Census TIGER county shapefile in `data-pipeline/shared-data/geography/tiger/2026/shapefile/`. It writes shared state and county counts, annual counts, simplified county and state boundaries, and measure-specific location chunks organized by state. Each location chunk contains at most 20,000 rows; a small per-measure index lets the county page load only the selected state's chunks. Location records keep facility ID, display name, FIPS codes, coordinates, value, and (where available) years. The repository ignore rules leave pipeline folders clean while allowing these web objects to be committed.
+
+The exporter uses `shapely` and reads TIGER boundaries with `pyshp` or the GDAL bindings in an OSGeo/QGIS Python installation. Install the EPA ECHO Facilities requirements if needed:
+
+```powershell
+python -m pip install -r "data-pipeline/EPA ECHO Facilities/requirements.txt"
+```
+
+The CSV `measure_options.csv` controls the linked owner, source, and folder dropdowns. Its `measure_key` must match an ID present in the exported web objects. The current ICIS Air folder represents HPV and FRV together as a deduplicated facility count by geography and year. RSEI geographic totals sum each geocoded facility's pollutant weights.
+
+Open `index.html` through a local static server or the published GitHub Pages site. The OSM tile layer requires an internet connection and includes the required OpenStreetMap attribution.

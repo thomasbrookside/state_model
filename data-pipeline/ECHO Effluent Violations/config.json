@@ -1,0 +1,11 @@
+{
+  "source_system": "EPA ICIS-NPDES",
+  "measure_id": "echo_effluent_violations",
+  "measure_name": "ECHO Effluent Violations",
+  "facilities_url": "https://echo.epa.gov/files/echodownloads/npdes_downloads.zip",
+  "effluent_violations_url": "https://echo.epa.gov/files/echodownloads/npdes_eff_downloads.zip",
+  "source_page": "https://echo.epa.gov/tools/data-downloads/icis-npdes-download-summary",
+  "cache_max_age_days": 7,
+  "http_timeout_seconds": 120,
+  "download_chunk_bytes": 1048576
+}

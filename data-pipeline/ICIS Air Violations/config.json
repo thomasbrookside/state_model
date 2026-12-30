@@ -1,0 +1,10 @@
+{
+  "source_system": "EPA ICIS-Air",
+  "measure_id_prefix": "icis_air_violations",
+  "measure_name": "ICIS Air Violations",
+  "archive_url": "https://echo.epa.gov/files/echodownloads/ICIS-AIR_downloads.zip",
+  "source_page": "https://echo.epa.gov/tools/data-downloads/icis-air-download-summary",
+  "cache_max_age_days": 7,
+  "http_timeout_seconds": 120,
+  "download_chunk_bytes": 1048576
+}

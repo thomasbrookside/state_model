@@ -49,6 +49,7 @@ aggregation_type
 dim_locations:
 
 location_id
+source_id
 location_label
 county_fips
 

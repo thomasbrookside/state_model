@@ -1,0 +1,5 @@
+# Pipeline downloads and generated working files stay local. The compact
+# web-ready objects under web/data are intentionally tracked for GitHub Pages.
+/data-pipeline/**/data/
+/data-pipeline/**/__pycache__/
+*.py[cod]

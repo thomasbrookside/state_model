@@ -1,0 +1,5 @@
+top_level,second_level,measure_label,measure_key
+Federal Data,EPA ECHO Data,EPA ECHO Facilities,epa_echo_facilities
+Federal Data,EPA ECHO Data,ECHO Effluent Violations,echo_effluent_violations
+Federal Data,EPA ECHO Data,ICIS Air Violations,icis_air_violations
+Federal Data,EPA ECHO Data,RSEI Weighted Facilities,rsei_weighted_facilities
