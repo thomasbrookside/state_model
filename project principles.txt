@@ -6,4 +6,4 @@ The project should adhere to the broadest extent possible to the following princ
 4. The project code should comply with all license terms for any libraries and external data sources it employs
 5. Any data employed within the project should have a clearly documented acquisition path and the process of extracting and transforming that data should be repeatable
 6. Format small JSON outputs for human readability; keep large machine-delivery files compact to control storage and transfer size
-7. Store state and county measure counts in shared files, with each record identified by measure_id. Keep facility location data in separate files by measure to manage file size and support delivery
+7. Store state and county measure counts in shared files, with each record identified by measure_id. Keep all facility location data in separate files by measure to manage file size and support delivery
