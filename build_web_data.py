@@ -102,8 +102,9 @@ def build_boundaries() -> dict[str, Any]:
     for props, geometry in records:
         state = str(props["STATEFP"]).zfill(2)
         county = state + str(props["COUNTYFP"]).zfill(3)
-        geom = shape(geometry).simplify(0.004, preserve_topology=True)
-        state_geometries[state].append(geom)
+        raw_geom = shape(geometry)
+        state_geometries[state].append(raw_geom)
+        geom = raw_geom.simplify(0.004, preserve_topology=True)
         state_names[state] = state
         county_features.append({
             "type": "Feature", "id": county,
