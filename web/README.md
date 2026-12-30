@@ -2,6 +2,8 @@
 
 The pages in this folder are a static site for GitHub Pages. `index.html` is the national by state page; `state.html` shows a selected state's counties; and `county.html` shows locations in the selected county over OpenStreetMap tiles. The measure selection and geographic path are carried in the page URL.
 
+On a fresh page visit, the three linked dropdowns start unselected and the map waits for a measure choice. Navigation from one map page to another carries the current selection. Year charts show the ten calendar years ending in the year the page was opened, including that current year. The national map moves Alaska, Hawaii, and the U.S. territories into map insets so the main map stays focused on the United States.
+
 ## Build and publish data
 
 Pipeline downloads, source tables, scratch data, and full pipeline outputs stay in the ignored `data-pipeline/*/data/` folders. The compact objects required by the site are written to the tracked `web/data/` folder by `build_web_data.py`.
