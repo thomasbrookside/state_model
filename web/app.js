@@ -88,8 +88,8 @@ async function renderState(){
   const values=features.map(f=>countFor(parseCounty(f))),max=colorScale(values);
   $('page-title').textContent=`${stateNames[stateCode]||'State'} by county`;
   shapeLayer?.remove();shapeLayer=L.geoJSON({type:'FeatureCollection',features},{style:f=>({color:'#fff',weight:.8,fillColor:color(countFor(parseCounty(f)),max),fillOpacity:.95}),onEachFeature:(f,l)=>{const id=parseCounty(f),name=(f.properties||{}).NAME||`County ${id.slice(-3)}`;addTooltip(l,name,countFor(id));l.on('click',()=>go('county.html',{county:id}));}}).addTo(map);
-  if(shapeLayer.getLayers().length)map.fitBounds(shapeLayer.getBounds(),{padding:[14,14]});
-  showLegend(max,'90th percentile · click a county to view facility locations');
+  if(shapeLayer.getLayers().length)map.fitBounds(shapeLayer.getBounds(),{padding:[4,4],maxZoom:12});
+  showLegend(max,'');
 }
 async function renderCounty(){
   const data=boundaries||await json('boundaries.json');boundaries=data;
@@ -99,10 +99,10 @@ async function renderCounty(){
   locationLayer.clearLayers();
   const pointRows=locations.filter(x=>x.county===countyCode&&x.state===stateCode&&(selectedYear===null||!Array.isArray(x.years)||x.years.includes(selectedYear)));
   pointRows.forEach(x=>{const marker=L.circleMarker([x.lat,x.lon],{radius:5,weight:1.5,color:'#fff',fillColor:'#18370d',fillOpacity:.9}).addTo(locationLayer);marker.bindPopup(`<strong>${escapeHtml(x.name)}</strong><br>${escapeHtml(countyCode)} · ${displayValue(Number(x.value)||1)}`);});
-  showMessage(`${pointRows.length.toLocaleString()} mapped locations`);
+  showMessage('');
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function showLegend(max,help){$('legend').innerHTML=`<div class="legend-scale"><span>0</span><span class="legend-bar"></span><span>${displayValue(max)}</span><span>· ${help}</span></div>`;}
+function showLegend(max,help){$('legend').innerHTML='';}
 function go(file,extra={}){const q=new URLSearchParams({measure:measureKey,state:stateCode,...extra});location.href=`${file}?${q.toString()}`;}
 function chartValues(){
   const source=page==='national'?stateYears:countyYears;
@@ -112,8 +112,8 @@ function chartValues(){
 }
 function renderChart(){
   const canvas=$('year-chart'),empty=$('chart-empty'),control=$('year-control'),data=chartValues();
-  if(!measureKey){canvas.hidden=true;empty.hidden=false;empty.textContent='Choose a measure to show yearly results.';control.innerHTML='';selectedYear=null;return;}
-  if(!data.length){canvas.hidden=true;empty.hidden=false;empty.textContent='No yearly values are available for this measure.';control.innerHTML='';selectedYear=null;return;}
+  if(!measureKey){clearChart(canvas);canvas.hidden=true;empty.hidden=false;empty.textContent='Choose a measure to show yearly results.';control.innerHTML='';selectedYear=null;return;}
+  if(!data.length){clearChart(canvas);canvas.hidden=true;empty.hidden=false;empty.textContent='No yearly values are available for this measure.';control.innerHTML='';selectedYear=null;return;}
   canvas.hidden=false;empty.hidden=true;if(selectedYear===null||!data.some(x=>x[0]===selectedYear))selectedYear=data[data.length-1][0];
   const [min,max]=[data[0][0],data[data.length-1][0]];
   control.innerHTML=`<button type="button" id="play-years" aria-label="Animate years">▶ Play</button><input id="year-range" type="range" min="0" max="${data.length-1}" value="${data.findIndex(x=>x[0]===selectedYear)}" aria-label="Select year"><span class="year-current">${selectedYear}</span>`;
@@ -121,6 +121,7 @@ function renderChart(){
   $('play-years').addEventListener('click',e=>{if(playTimer){clearInterval(playTimer);playTimer=null;e.target.textContent='▶ Play';return;}e.target.textContent='■ Stop';let i=data.findIndex(x=>x[0]===selectedYear);playTimer=setInterval(()=>{i=(i+1)%data.length;selectedYear=data[i][0];$('year-range').value=i;control.querySelector('.year-current').textContent=selectedYear;renderChartBars(data);renderMap();},850);});
   renderChartBars(data);
 }
+function clearChart(canvas){const ctx=canvas.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);}
 function renderChartBars(data){
   const canvas=$('year-chart'),ctx=canvas.getContext('2d'),rect=canvas.getBoundingClientRect(),ratio=window.devicePixelRatio||1,h=canvas.clientHeight||130;canvas.width=Math.round(rect.width*ratio);canvas.height=Math.round(h*ratio);ctx.scale(ratio,ratio);const w=rect.width,p={l:42,r:10,t:9,b:28},max=Math.max(...data.map(x=>x[1]),1),plotW=w-p.l-p.r,plotH=h-p.t-p.b;
   ctx.clearRect(0,0,w,h);ctx.strokeStyle='#78867e';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p.l,p.t);ctx.lineTo(p.l,h-p.b);ctx.lineTo(w-p.r,h-p.b);ctx.stroke();ctx.font='10px Arial';ctx.fillStyle='#334239';ctx.textAlign='right';ctx.fillText(displayValue(max),p.l-6,p.t+5);ctx.fillText('0',p.l-6,h-p.b+3);
