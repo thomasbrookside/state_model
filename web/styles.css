@@ -12,6 +12,9 @@
 .map-panel .legend{display:none}
 .chart-panel{padding-top:10px}
 .chart-heading{margin-bottom:4px}
+.topbar{display:none}
+.year-control #total-year{margin-left:0}
+.chart-panel canvas{cursor:pointer}
 
 /* Keep the map and year chart together in the first viewport. */
 @media(min-width:851px){body{overflow:hidden}.layout{height:calc(100vh - 86px);height:calc(100dvh - 86px);margin:14px auto;align-items:stretch}.visual-column{grid-template-rows:minmax(0,1fr) auto;min-height:0}.map-panel{display:flex;flex-direction:column;min-height:0}.map{height:auto;min-height:0;flex:1}.chart-panel{padding:10px 16px}.chart-heading{margin-bottom:5px}.chart-panel canvas{height:105px}.side-column{padding-top:36px}}
