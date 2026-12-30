@@ -12,7 +12,6 @@
 .map-panel .legend{display:none}
 .chart-panel{padding-top:10px}
 .chart-heading{margin-bottom:4px}
-.topbar{display:none}
 .year-control #total-year{margin-left:0}
 .chart-panel canvas{cursor:pointer}
 
@@ -20,3 +19,5 @@
 @media(min-width:851px){body{overflow:hidden}.layout{height:calc(100vh - 86px);height:calc(100dvh - 86px);margin:14px auto;align-items:stretch}.visual-column{grid-template-rows:minmax(0,1fr) auto;min-height:0}.map-panel{display:flex;flex-direction:column;min-height:0}.map{height:auto;min-height:0;flex:1}.chart-panel{padding:10px 16px}.chart-heading{margin-bottom:5px}.chart-panel canvas{height:105px}.side-column{padding-top:36px}}
 @media(max-width:850px){body{overflow:hidden}.layout{height:calc(100vh - 82px);height:calc(100dvh - 82px);margin:10px auto;grid-template-rows:auto minmax(0,1fr);gap:10px}.visual-column{grid-template-rows:minmax(0,1fr) auto;min-height:0}.side-column{min-height:0}.selection-card{padding:12px 16px}.selection-card>.eyebrow{margin-bottom:7px}.selection-card label{display:inline-block;width:32%;margin:0 1% 0 0;vertical-align:top}.selection-card label:last-child{margin-right:0}.selection-card select{height:32px;font-size:12px}.map-panel{display:flex;flex-direction:column;min-height:0;padding:12px 14px 8px}.panel-heading{padding-bottom:5px}.map{height:auto;min-height:0;flex:1}.legend{min-height:18px;padding-top:4px}.chart-panel{padding:8px 14px}.chart-heading{margin-bottom:4px}.chart-panel canvas{height:82px}}
 @media(max-width:480px){.layout{height:calc(100vh - 112px);height:calc(100dvh - 112px);margin:8px auto}.selection-card{padding:10px 12px}.selection-card label{width:32%;font-size:9px}.selection-card select{height:29px;padding:0 5px;font-size:10px}.map-panel{padding:9px 9px 5px}.panel-heading{gap:8px}.panel-heading h1{font-size:18px}.summary,.back-link{font-size:10px}.chart-panel{padding:6px 9px}.chart-panel canvas{height:72px}.year-control input{width:72px}}
+
+@media(min-width:851px){.layout{height:calc(100vh - 28px);height:calc(100dvh - 28px);margin:14px auto;grid-template-columns:minmax(0,2.2fr) minmax(290px,.95fr);gap:36px}.visual-column{min-height:0}}
