@@ -38,7 +38,8 @@ function currentRows(rows){
 }
 function rowsForMap(){return page==='national'?currentRows(states):page==='state'?currentRows(counties):[];}
 function countFor(geo){return metricValue(rowsForMap(),geo);}
-function color(v,max){if(v<=0)return '#dfe5e2';const t=Math.log1p(v)/Math.log1p(max||1);const stops=['#a1d2a5','#7cba80','#4c873f','#122906'];const p=Math.max(0,Math.min(.999,t))*(stops.length-1),i=Math.floor(p),f=p-i;const a=stops[i],b=stops[i+1];const hex=(n)=>parseInt(n,16);const rgb=[1,3,5].map(k=>Math.round(hex(a.slice(k,k+2))*(1-f)+hex(b.slice(k,k+2))*f));return `rgb(${rgb.join(',')})`;}
+function color(v,max){if(v<=0)return '#dfe5e2';const t=Math.max(0,Math.min(1,v/(max||1)));const stops=['#a1d2a5','#7cba80','#4c873f','#122906'];const p=t*(stops.length-1),i=Math.min(stops.length-2,Math.floor(p)),f=p-i;const hex=(n)=>parseInt(n,16);const rgb=[1,3,5].map(k=>Math.round(hex(stops[i].slice(k,k+2))*(1-f)+hex(stops[i+1].slice(k,k+2))*f));return `rgb(${rgb.join(',')})`;}
+function colorScale(values){const positive=values.filter(v=>Number.isFinite(v)&&v>0).sort((a,b)=>a-b);if(!positive.length)return 1;return positive[Math.max(0,Math.ceil(positive.length*.9)-1)];}
 function displayValue(v){return Number.isFinite(v)?number.format(v):'0';}
 function parseState(feature){const p=feature.properties||{};if(p.STATEFP)return String(p.STATEFP).padStart(2,'0');if(p.STATE)return String(p.STATE).padStart(2,'0');if(p.name)return stateByName[String(p.name).toLowerCase()];return String(feature.id||'').slice(0,2);}
 function parseCounty(feature){const p=feature.properties||{};return String(feature.id||p.GEO_ID||p.GEOID||'').replace(/^\D+/, '').padStart(5,'0').slice(-5);}
@@ -54,7 +55,7 @@ async function renderNational(){
   const [data,outline]=await Promise.all([boundaries?Promise.resolve(boundaries):json('boundaries.json'),stateOutline?Promise.resolve(stateOutline):json('us-states.json')]);
   boundaries=data;stateOutline=outline;
   const mapElement=$('map'),width=Math.max(320,mapElement.clientWidth),height=Math.max(360,mapElement.clientHeight),insetHeight=Math.min(142,Math.max(104,height*.18));
-  const features=outline.features||[],values=features.map(f=>countFor(parseState(f))),max=Math.max(...values,0);
+  const features=outline.features||[],values=features.map(f=>countFor(parseState(f))),max=colorScale(values);
   const projection=d3.geoAlbersUsa().fitExtent([[12,12],[width-12,height-insetHeight-10]],{type:'FeatureCollection',features});
   const path=d3.geoPath().projection(projection);
   const svg=d3.select(mapElement).selectAll('svg').data([null]);
@@ -79,16 +80,16 @@ async function renderNational(){
     group.append('text').attr('x',x+boxW/2).attr('y',y+boxH-4).attr('text-anchor','middle').attr('font-size',10).attr('fill','#3d5544').text(({60:'AS',66:'GU',69:'MP',72:'PR',78:'VI'})[code]);
     group.append('title').text(stateNames[code]||'Territory');
   });
-  showLegend(max,'Click a state to view its counties');
+  showLegend(max,'90th percentile · click a state to view its counties');
 }
 async function renderState(){
   const data=boundaries||await json('boundaries.json');boundaries=data;
   const all=data.counties.features||[], features=all.filter(f=>parseCounty(f).startsWith(stateCode));
-  const values=features.map(f=>countFor(parseCounty(f))),max=Math.max(...values,0);
+  const values=features.map(f=>countFor(parseCounty(f))),max=colorScale(values);
   $('page-title').textContent=`${stateNames[stateCode]||'State'} by county`;
   shapeLayer?.remove();shapeLayer=L.geoJSON({type:'FeatureCollection',features},{style:f=>({color:'#fff',weight:.8,fillColor:color(countFor(parseCounty(f)),max),fillOpacity:.95}),onEachFeature:(f,l)=>{const id=parseCounty(f),name=(f.properties||{}).NAME||`County ${id.slice(-3)}`;addTooltip(l,name,countFor(id));l.on('click',()=>go('county.html',{county:id}));}}).addTo(map);
   if(shapeLayer.getLayers().length)map.fitBounds(shapeLayer.getBounds(),{padding:[14,14]});
-  showLegend(max,'Click a county to view facility locations');
+  showLegend(max,'90th percentile · click a county to view facility locations');
 }
 async function renderCounty(){
   const data=boundaries||await json('boundaries.json');boundaries=data;
@@ -121,7 +122,7 @@ function renderChart(){
   renderChartBars(data);
 }
 function renderChartBars(data){
-  const canvas=$('year-chart'),ctx=canvas.getContext('2d'),rect=canvas.getBoundingClientRect(),ratio=window.devicePixelRatio||1;canvas.width=Math.round(rect.width*ratio);canvas.height=Math.round(130*ratio);ctx.scale(ratio,ratio);const w=rect.width,h=130,p={l:42,r:10,t:9,b:28},max=Math.max(...data.map(x=>x[1]),1),plotW=w-p.l-p.r,plotH=h-p.t-p.b;
+  const canvas=$('year-chart'),ctx=canvas.getContext('2d'),rect=canvas.getBoundingClientRect(),ratio=window.devicePixelRatio||1,h=canvas.clientHeight||130;canvas.width=Math.round(rect.width*ratio);canvas.height=Math.round(h*ratio);ctx.scale(ratio,ratio);const w=rect.width,p={l:42,r:10,t:9,b:28},max=Math.max(...data.map(x=>x[1]),1),plotW=w-p.l-p.r,plotH=h-p.t-p.b;
   ctx.clearRect(0,0,w,h);ctx.strokeStyle='#78867e';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p.l,p.t);ctx.lineTo(p.l,h-p.b);ctx.lineTo(w-p.r,h-p.b);ctx.stroke();ctx.font='10px Arial';ctx.fillStyle='#334239';ctx.textAlign='right';ctx.fillText(displayValue(max),p.l-6,p.t+5);ctx.fillText('0',p.l-6,h-p.b+3);
   const step=plotW/data.length,bw=Math.max(4,Math.min(36,step*.62));data.forEach(([year,value],i)=>{const bh=value/max*(plotH-4),x=p.l+i*step+(step-bw)/2,y=h-p.b-bh;ctx.fillStyle=Number(year)===selectedYear?'#122906':'#315d24';ctx.fillRect(x,y,bw,bh);ctx.textAlign='center';ctx.fillStyle='#28382d';ctx.fillText(String(year),x+bw/2,h-8);});
 }
