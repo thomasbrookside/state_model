@@ -71,13 +71,19 @@ def read_locations() -> dict[str, dict[str, Any]]:
 
 
 def build_boundaries() -> dict[str, Any]:
-    """Simplify TIGER county shapes and dissolve them into state shapes."""
+    """Clip simplified county shapes to the States project land outlines."""
     from shapely.geometry import shape, mapping
     from shapely.ops import unary_union
 
     shp = PIPE / "shared-data" / "geography" / "tiger" / "2026" / "shapefile" / "tl_2026_us_county.shp"
     if not shp.exists():
         raise FileNotFoundError(f"Census TIGER county shapefile is missing: {shp}")
+    outline_path = WEB_DATA / "us-states.json"
+    if not outline_path.exists():
+        raise FileNotFoundError(f"State land outlines are missing: {outline_path}")
+    outline_data = read_json(outline_path, {})
+    land_by_state = {str(feature.get("id", "")).zfill(2): shape(feature["geometry"]).buffer(0)
+                     for feature in outline_data.get("features", [])}
     county_features = []
     state_geometries: dict[str, list[Any]] = defaultdict(list)
     state_names: dict[str, str] = {}
@@ -104,6 +110,12 @@ def build_boundaries() -> dict[str, Any]:
         county = state + str(props["COUNTYFP"]).zfill(3)
         raw_geom = shape(geometry)
         state_geometries[state].append(raw_geom)
+        # TIGER county polygons include large water areas. Clip each county to
+        # the States project's state outline so county fills partition the
+        # visible state land and do not color offshore water.
+        land = land_by_state.get(state)
+        if land is not None:
+            raw_geom = raw_geom.buffer(0).intersection(land)
         geom = raw_geom.simplify(0.004, preserve_topology=True)
         state_names[state] = state
         county_features.append({

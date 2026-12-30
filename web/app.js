@@ -97,7 +97,7 @@ async function renderCounty(){
   if(feature){shapeLayer=L.geoJSON(feature,{style:{color:'#284a2a',weight:3,fillColor:'#7cba80',fillOpacity:.18}}).addTo(map);map.fitBounds(shapeLayer.getBounds(),{padding:[22,22]});const p=feature.properties||{};$('page-title').textContent=`${p.NAME||'County'}, ${stateNames[stateCode]||''}`.replace(', ',' · ');}
   locationLayer.clearLayers();
   const pointRows=locations.filter(x=>x.county===countyCode&&x.state===stateCode&&(selectedYear===null||!Array.isArray(x.years)||x.years.includes(selectedYear)));
-  pointRows.forEach(x=>{const radius=Math.max(4,Math.min(10,4+Math.log10(Math.max(1,Number(x.value)||1))));const marker=L.circleMarker([x.lat,x.lon],{radius,weight:1.5,color:'#fff',fillColor:'#18370d',fillOpacity:.9}).addTo(locationLayer);marker.bindPopup(`<strong>${escapeHtml(x.name)}</strong><br>${escapeHtml(countyCode)} · ${displayValue(Number(x.value)||1)}`);});
+  pointRows.forEach(x=>{const marker=L.circleMarker([x.lat,x.lon],{radius:5,weight:1.5,color:'#fff',fillColor:'#18370d',fillOpacity:.9}).addTo(locationLayer);marker.bindPopup(`<strong>${escapeHtml(x.name)}</strong><br>${escapeHtml(countyCode)} · ${displayValue(Number(x.value)||1)}`);});
   showMessage(`${pointRows.length.toLocaleString()} mapped locations`);
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
