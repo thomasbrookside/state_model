@@ -23,3 +23,18 @@
 @media(max-width:480px){.layout{height:calc(100vh - 112px);height:calc(100dvh - 112px);margin:8px auto}.selection-card{padding:10px 12px}.selection-card label{width:32%;font-size:9px}.selection-card select{height:29px;padding:0 5px;font-size:10px}.map-panel{padding:9px 9px 5px}.panel-heading{gap:8px}.panel-heading h1{font-size:18px}.summary,.back-link{font-size:10px}.chart-panel{padding:6px 9px}.chart-panel canvas{height:72px}.chart-panel .empty-hint:not([hidden]){height:72px}.year-control input{width:72px}}
 
 @media(min-width:851px){.layout{height:calc(100vh - 28px);height:calc(100dvh - 28px);margin:14px auto;grid-template-columns:minmax(0,2.2fr) minmax(290px,.95fr);gap:36px}.visual-column{min-height:0}}
+
+/* Keep the map and chart geometry steady while measures update. */
+.map-panel,.chart-panel{transition:opacity .18s ease}
+.selection-card{display:flex;flex-direction:column;gap:12px;text-align:center}
+.selection-card select{margin:0}
+@media(min-width:851px){
+  .layout{grid-template-columns:minmax(0,60%) minmax(270px,27%);column-gap:6.5%}
+  .visual-column{grid-template-rows:minmax(0,1fr) 155px}
+  .side-column{padding-top:9vh}
+  .selection-card{padding:30px;box-shadow:4px 3px 8px 1px #969696}
+}
+@media(max-width:850px){
+  .visual-column{grid-template-rows:minmax(0,1fr) 122px}
+  .selection-card{gap:7px}
+}
