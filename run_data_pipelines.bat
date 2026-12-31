@@ -4,42 +4,49 @@ setlocal
 rem Run each pipeline from its own directory; stop immediately on failure.
 set "ROOT_DIR=%~dp0"
 
-echo [1/6] Building EPA ECHO Facilities and existing location partitions...
+echo [1/7] Building EPA ECHO Facilities and existing location partitions...
 pushd "%ROOT_DIR%data-pipeline\EPA ECHO Facilities"
 if errorlevel 1 goto :fail
 python pipeline.py %*
 if errorlevel 1 goto :fail_popd
 popd
 
-echo [2/6] Building ECHO Effluent Violations measure...
+echo [2/7] Building ECHO Effluent Violations measure...
 pushd "%ROOT_DIR%data-pipeline\ECHO Effluent Violations"
 if errorlevel 1 goto :fail
 python pipeline.py %*
 if errorlevel 1 goto :fail_popd
 popd
 
-echo [3/6] Building ICIS Air Violations measures...
+echo [3/7] Building ICIS Air Violations measures...
 pushd "%ROOT_DIR%data-pipeline\ICIS Air Violations"
 if errorlevel 1 goto :fail
 python pipeline.py %*
 if errorlevel 1 goto :fail_popd
 popd
 
-echo [4/6] Building RSEI Weighted Facilities measure...
+echo [4/7] Building RSEI Weighted Facilities measure...
 pushd "%ROOT_DIR%data-pipeline\RSEI Weighted Facilities"
 if errorlevel 1 goto :fail
 python pipeline.py %*
 if errorlevel 1 goto :fail_popd
 popd
 
-echo [5/6] Building Census ACS 5-year measures...
+echo [5/7] Building Census ACS 5-year measures...
 pushd "%ROOT_DIR%data-pipeline\Census"
 if errorlevel 1 goto :fail
 python pipeline.py %*
 if errorlevel 1 goto :fail_popd
 popd
 
-echo [6/6] Exporting compact GitHub Pages objects...
+echo [6/7] Building Farm Service Agency measures...
+pushd "%ROOT_DIR%data-pipeline\Farm Service Agency"
+if errorlevel 1 goto :fail
+python pipeline.py %*
+if errorlevel 1 goto :fail_popd
+popd
+
+echo [7/7] Exporting compact GitHub Pages objects...
 python "%ROOT_DIR%build_web_data.py"
 if errorlevel 1 goto :fail
 

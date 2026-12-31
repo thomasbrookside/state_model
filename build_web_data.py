@@ -210,6 +210,21 @@ def main() -> int:
                         target.append({"measure_id": measure_id, "geo_id": str(row[geo_key]),
                                        "year": year, "value": int(row["measure_value"])})
 
+    fsa = PIPE / "Farm Service Agency" / "data" / "output"
+    for measure_id in (
+        "fsa_planted_failed_acres", "fsa_prevented_acres", "fsa_forage_grazing_acres",
+        "fsa_specialty_planted_failed_acres", "fsa_specialty_prevented_acres", "fsa_farm_count",
+    ):
+        for path, geo_key, target in (
+            (fsa / f"{measure_id}_state_counts_by_year.json", "state_fips", state_years),
+            (fsa / f"{measure_id}_county_counts_by_year.json", "county_fips", county_years),
+        ):
+            for row in read_json(path, []):
+                year = int(row["measure_year"])
+                if first_included_year <= year <= current_year:
+                    target.append({"measure_id": measure_id, "geo_id": str(row[geo_key]),
+                                   "year": year, "value": int(row["measure_value"])})
+
     acs = PIPE / "Census" / "data" / "output"
     acs_meta = read_json(acs / "acs_estimates.metadata.json", {})
     latest_acs_year = int(acs_meta.get("latest_acs_year", current_year))

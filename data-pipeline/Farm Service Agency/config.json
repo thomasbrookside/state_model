@@ -1,0 +1,11 @@
+{
+  "source_system": "USDA Farm Service Agency",
+  "source_page": "https://www.fsa.usda.gov/tools/informational/freedom-information-act-foia/electronic-reading-room/frequently-requested/crop-acreage-data",
+  "specialty_crop_definition": "https://www.ams.usda.gov/sites/default/files/media/USDASpecialtyCropDefinition.pdf",
+  "first_crop_year": 2016,
+  "last_crop_year": 2025,
+  "release_as_of": "January final release",
+  "cache_max_age_days": 30,
+  "http_timeout_seconds": 180,
+  "download_chunk_bytes": 1048576
+}
