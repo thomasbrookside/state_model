@@ -14,6 +14,7 @@
 .chart-heading{margin-bottom:4px}
 .year-control #total-year{margin-left:0}
 .chart-panel canvas{cursor:pointer}
+.chart-panel canvas[hidden]{display:none}
 .chart-panel .empty-hint:not([hidden]){height:105px;margin:0;display:flex;align-items:center;justify-content:center}
 
 /* Keep the map and year chart together in the first viewport. */
