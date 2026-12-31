@@ -11,6 +11,7 @@
 .map-panel .summary{display:none}
 .map-panel .legend{display:none}
 .chart-panel{padding-top:10px}
+.chart-panel{padding-bottom:2px}
 .chart-heading{margin-bottom:4px}
 .year-control #total-year{margin-left:0}
 .chart-panel canvas{cursor:pointer}
