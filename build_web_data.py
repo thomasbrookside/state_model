@@ -71,6 +71,25 @@ def read_locations() -> dict[str, dict[str, Any]]:
     return locations
 
 
+def read_measure_locations(measure_id: str) -> dict[str, dict[str, Any]]:
+    """Read measure-specific location partitions written by its pipeline."""
+    base = PIPE / "ECHO Effluent Violations" / "data" / "output" / "locations"
+    locations: dict[str, dict[str, Any]] = {}
+    for path in sorted(base.glob("*.json")):
+        for row in read_json(path, []):
+            source_id = str(row.get("source_id", ""))
+            if source_id and row.get("latitude") is not None and row.get("longitude") is not None:
+                locations[source_id] = {
+                    "id": source_id,
+                    "name": row.get("facility_name") or "EPA facility",
+                    "state": str(row.get("state_fips", "")),
+                    "county": str(row.get("county_fips", "")),
+                    "lat": row["latitude"],
+                    "lon": row["longitude"],
+                }
+    return locations
+
+
 def build_boundaries() -> dict[str, Any]:
     """Clip simplified county shapes to the States project land outlines."""
     from shapely.geometry import shape, mapping
@@ -227,6 +246,8 @@ def main() -> int:
     location_years: dict[str, dict[str, set[int]]] = defaultdict(lambda: defaultdict(set))
     location_sets["epa_echo_facilities"] = {key: 1 for key in locations}
 
+    effluent_locations = read_measure_locations("echo_effluent_violations")
+    locations.update(effluent_locations)
     effluent_ids: set[str] = set()
     effluent_path = PIPE / "ECHO Effluent Violations" / "data" / "output" / "e90_violations_by_facility.csv"
     if effluent_path.exists():

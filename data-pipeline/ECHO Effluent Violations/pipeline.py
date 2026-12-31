@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Aggregate EPA NPDES E90 violations by county and state using FRS IDs.
 
-The existing EPA ECHO Facilities output is the location registry. This script
-writes this measure's counts and FRS-keyed violation records to its own ignored
-data/ directory; it never creates location files.
+Facility coordinates and county assignments are reused from the EPA ECHO
+Facilities output. This pipeline writes location partitions for facilities
+that have E90 violations into this measure's output directory.
 """
 
 from __future__ import annotations
@@ -142,8 +142,9 @@ def make_database(path: Path) -> sqlite3.Connection:
         CREATE INDEX idx_permit_facilities_registry ON permit_facilities(registry_id);
         CREATE TABLE violations (violation_id TEXT PRIMARY KEY, npdes_id TEXT NOT NULL,
             violation_date TEXT NOT NULL);
-        CREATE TABLE locations (registry_id TEXT PRIMARY KEY, state_fips TEXT NOT NULL,
-            county_fips TEXT NOT NULL);
+        CREATE TABLE locations (registry_id TEXT PRIMARY KEY, facility_name TEXT NOT NULL,
+            state_fips TEXT NOT NULL, county_fips TEXT NOT NULL,
+            latitude REAL NOT NULL, longitude REAL NOT NULL);
     """)
     return conn
 
@@ -214,9 +215,16 @@ def load_existing_locations(conn: sqlite3.Connection) -> int:
             registry_id = str(item.get("source_id", "")).strip()
             state_fips = str(item.get("state_fips", "")).zfill(2)
             county_fips = str(item.get("county_fips", "")).zfill(5)
-            if registry_id and len(state_fips) == 2 and len(county_fips) == 5:
-                conn.execute("INSERT OR REPLACE INTO locations VALUES (?, ?, ?)",
-                             (registry_id, state_fips, county_fips))
+            latitude, longitude = item.get("latitude"), item.get("longitude")
+            try:
+                latitude, longitude = float(latitude), float(longitude)
+            except (TypeError, ValueError):
+                continue
+            if (registry_id and len(state_fips) == 2 and len(county_fips) == 5
+                    and -90 <= latitude <= 90 and -180 <= longitude <= 180):
+                conn.execute("INSERT OR REPLACE INTO locations VALUES (?, ?, ?, ?, ?, ?)",
+                             (registry_id, str(item.get("facility_name") or "EPA facility"),
+                              state_fips, county_fips, latitude, longitude))
                 loaded += 1
     conn.commit()
     if not loaded:
@@ -306,6 +314,35 @@ def write_violation_records(conn: sqlite3.Connection, path: Path) -> int:
     return count
 
 
+def write_location_partitions(conn: sqlite3.Connection, output_dir: Path) -> tuple[int, list[str]]:
+    """Write one app-ready location row for each located E90 facility."""
+    locations_dir = output_dir / "locations"
+    locations_dir.mkdir(parents=True, exist_ok=True)
+    for stale in locations_dir.glob("*.json"):
+        stale.unlink()
+    by_state: dict[str, list[dict[str, Any]]] = {}
+    query = """
+        SELECT DISTINCT l.registry_id, l.facility_name, l.state_fips, l.county_fips,
+                        l.latitude, l.longitude
+        FROM violations v
+        JOIN permit_facilities pf ON pf.npdes_id = v.npdes_id
+        JOIN locations l ON l.registry_id = pf.registry_id
+        ORDER BY l.state_fips, l.registry_id
+    """
+    for registry_id, name, state, county, latitude, longitude in conn.execute(query):
+        by_state.setdefault(state, []).append({
+            "source_id": registry_id, "facility_name": name,
+            "state_fips": state, "county_fips": county,
+            "latitude": latitude, "longitude": longitude,
+        })
+    filenames: list[str] = []
+    for state, items in sorted(by_state.items()):
+        filename = f"{state}.json"
+        write_json(locations_dir / filename, items)
+        filenames.append(filename)
+    return sum(map(len, by_state.values())), filenames
+
+
 def run(refresh: bool = False) -> None:
     config = read_json(CONFIG_PATH)
     facilities_meta = acquire_archive(
@@ -331,6 +368,7 @@ def run(refresh: bool = False) -> None:
             source_stats["event_records_written"] = write_violation_records(
                 conn, OUTPUT_DIR / "e90_violations_by_facility.csv"
             )
+            location_rows_written, location_files = write_location_partitions(conn, OUTPUT_DIR)
         finally:
             conn.close()
 
@@ -355,11 +393,13 @@ def run(refresh: bool = False) -> None:
         "counts": dict(sorted(source_stats.items())),
         "state_count_total": sum(states.values()),
         "county_count_total": sum(counties.values()),
-        "location_files_created": False,
+        "location_files_created": True,
+        "location_rows_written": location_rows_written,
+        "location_files": location_files,
         "outputs_updated": [
             str(OUTPUT_DIR / "state_counts.json"), str(OUTPUT_DIR / "county_counts.json"),
             str(OUTPUT_DIR / "state_counts_by_year.json"), str(OUTPUT_DIR / "county_counts_by_year.json"),
-            str(OUTPUT_DIR / "e90_violations_by_facility.csv"),
+            str(OUTPUT_DIR / "e90_violations_by_facility.csv"), str(OUTPUT_DIR / "locations"),
         ],
         "coverage_note": "Counts include E90 records in the EPA bulk extracts that map to the existing ECHO Facilities location partitions; records lacking an FRS mapping or usable county assignment are reported in counts and omitted from geographic totals.",
     }
@@ -370,7 +410,8 @@ def run(refresh: bool = False) -> None:
         "generated_at_utc": summary["generated_at_utc"],
         "facilities_archive_sha256": facilities_meta["sha256"],
         "effluent_violations_archive_sha256": violations_meta["sha256"],
-        "location_files_created": False, "outputs": summary["outputs_updated"],
+        "location_files_created": True, "location_rows_written": location_rows_written,
+        "location_files": location_files, "outputs": summary["outputs_updated"],
     })
     print(f"ECHO Effluent Violations complete: {summary['county_count_total']:,} county-assigned E90 records")
 
