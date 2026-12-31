@@ -179,7 +179,7 @@ def parse_measure_year(value: str) -> int | None:
 
 def main() -> int:
     current_year = datetime.now(timezone.utc).year
-    first_included_year = current_year - DATA_YEAR_LIMIT
+    first_included_year = current_year - DATA_YEAR_LIMIT + 1
     options_path = ROOT / "web" / "measure_options.csv"
     with options_path.open(encoding="utf-8-sig", newline="") as handle:
         options = list(csv.DictReader(handle))
@@ -210,16 +210,41 @@ def main() -> int:
                         target.append({"measure_id": measure_id, "geo_id": str(row[geo_key]),
                                        "year": year, "value": int(row["measure_value"])})
 
-    # Annual measures use the same 10-year window for aggregate map totals.
-    for measure_id, source, target in (
-        ("echo_effluent_violations", state_years, states),
-        ("echo_effluent_violations", county_years, counties),
+    acs = PIPE / "Census" / "data" / "output"
+    acs_meta = read_json(acs / "acs_estimates.metadata.json", {})
+    latest_acs_year = int(acs_meta.get("latest_acs_year", current_year))
+    first_acs_year = latest_acs_year - 9
+    for path, geo_key, target in (
+        (acs / "state_counts_by_year.json", "state_fips", state_years),
+        (acs / "county_counts_by_year.json", "county_fips", county_years),
     ):
-        totals: Counter[str] = Counter()
-        for row in source:
-            if row["measure_id"] == measure_id:
-                totals[row["geo_id"]] += row["value"]
-        add_rows(target, measure_id, totals)
+        for row in read_json(path, []):
+            year = int(row["measure_year"])
+            if first_acs_year <= year <= latest_acs_year:
+                target.append({"measure_id": row["measure_id"], "geo_id": str(row[geo_key]),
+                               "year": year, "value": int(row["measure_value"])})
+
+    # Cumulative annual measures sum the window; slowly changing measures use
+    # the latest available value for each geography in that window.
+    measure_types = {row["measure_key"]: row.get("aggregation_type", "cumulative")
+                     for row in options}
+    annual_ids = {row["measure_id"] for row in state_years}
+    for measure_id in annual_ids:
+        for source, target in ((state_years, states), (county_years, counties)):
+            totals: Counter[str] = Counter()
+            latest: dict[str, tuple[int, int | float]] = {}
+            for row in source:
+                if row["measure_id"] == measure_id:
+                    if measure_types.get(measure_id) == "slowly_changing":
+                        previous = latest.get(row["geo_id"])
+                        if previous is None or row["year"] > previous[0]:
+                            latest[row["geo_id"]] = (row["year"], row["value"])
+                    else:
+                        totals[row["geo_id"]] += row["value"]
+            if measure_types.get(measure_id) == "slowly_changing":
+                add_rows(target, measure_id, Counter({geo: value for geo, (_, value) in latest.items()}))
+            else:
+                add_rows(target, measure_id, totals)
 
     air = PIPE / "ICIS Air Violations" / "data" / "output"
     locations = read_locations()
@@ -338,7 +363,6 @@ def main() -> int:
 
     write_json(WEB_DATA / "states.json", states)
     write_json(WEB_DATA / "counties.json", counties)
-    annual_ids = {"echo_effluent_violations", "icis_air_violations"}
     state_years = [row for row in state_years if row["measure_id"] in annual_ids]
     county_years = [row for row in county_years if row["measure_id"] in annual_ids]
     write_json(WEB_DATA / "state_years.json", state_years)

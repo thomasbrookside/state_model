@@ -22,6 +22,8 @@ The exporter uses `shapely` and reads TIGER boundaries with `pyshp` or the GDAL 
 python -m pip install -r "data-pipeline/EPA ECHO Facilities/requirements.txt"
 ```
 
-The CSV `measure_options.csv` controls the linked owner, source, and folder dropdowns. Its `measure_key` must match an ID present in the exported web objects. The current ICIS Air folder represents HPV and FRV together as a deduplicated facility count by geography and year. RSEI geographic totals sum each geocoded facility's pollutant weights.
+The CSV `measure_options.csv` controls the linked owner, source, and folder dropdowns. Its `measure_key` must match an ID present in the exported web objects. Its `aggregation_type` column identifies `cumulative` measures, whose Total sums yearly values, and `slowly_changing` measures, whose Final uses the latest yearly value for each geography. ACS 5-year estimates use the latest release available when the Census pipeline runs and the preceding nine releases. The ICIS Air folder represents HPV and FRV together as a deduplicated facility count by geography and year. RSEI geographic totals sum each geocoded facility's pollutant weights.
+
+The Census Bureau now requires a free API key for Census API data queries. Request one at <https://api.census.gov/data/key_signup.html> and set it as the `CENSUS_API_KEY` user environment variable before running `run_census_pipeline.bat`. Do not commit the key to this repository.
 
 Open `index.html` through a local static server or the published GitHub Pages site. The OSM tile layer requires an internet connection and includes the required OpenStreetMap attribution.

@@ -13,7 +13,7 @@ const number = new Intl.NumberFormat('en-US', {maximumFractionDigits:2});
 function csvRows(text){
   const lines=text.trim().split(/\r?\n/); if(!lines.length)return [];
   const parse=(line)=>{const out=[];let cell='',quoted=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'&&quoted){cell+='"';i++;}else if(c==='"')quoted=!quoted;else if(c===','&&!quoted){out.push(cell);cell='';}else cell+=c;}out.push(cell);return out;};
-  const head=parse(lines.shift());return lines.filter(Boolean).map(line=>Object.fromEntries(parse(line).map((v,i)=>[head[i],v])));
+  const head=parse(lines.shift());head[0]=head[0].replace(/^\uFEFF/,'');return lines.filter(Boolean).map(line=>Object.fromEntries(parse(line).map((v,i)=>[head[i],v])));
 }
 async function json(path){const r=await fetch(DATA+path);if(!r.ok)throw new Error(`${path} is missing (${r.status})`);return r.json();}
 async function boundary(url){const r=await fetch(url);if(!r.ok)throw new Error('Map boundaries could not be loaded');return r.json();}
@@ -119,7 +119,8 @@ function renderChart(){
   if(!data.length){clearChart(canvas);canvas.hidden=true;empty.hidden=false;empty.textContent='No yearly values are available for this measure.';control.innerHTML='';selectedYear=null;return;}
   canvas.hidden=false;empty.hidden=true;if(selectedYear!==null&&!data.some(x=>x[0]===selectedYear))selectedYear=null;
   const [min,max]=[data[0][0],data[data.length-1][0]];
-  control.innerHTML=`<button type="button" id="total-year" aria-label="Show total measure">Total</button><button type="button" id="play-years" aria-label="Animate years">▶ Play</button><input id="year-range" type="range" min="0" max="${data.length-1}" value="${Math.max(0,data.findIndex(x=>x[0]===selectedYear))}" aria-label="Select year"><span class="year-current">${selectedYear??'Total'}</span>`;
+  const finalLabel=selected()?.aggregation_type==='slowly_changing'?'Final':'Total';
+  control.innerHTML=`<button type="button" id="total-year" aria-label="Show ${finalLabel.toLowerCase()} measure">${finalLabel}</button><button type="button" id="play-years" aria-label="Animate years">▶ Play</button><input id="year-range" type="range" min="0" max="${data.length-1}" value="${Math.max(0,data.findIndex(x=>x[0]===selectedYear))}" aria-label="Select year"><span class="year-current">${selectedYear??finalLabel}</span>`;
   const selectYear=year=>{stopPlayback();selectedYear=year;syncYearControl(data);renderChartBars(data);renderMap();};
   $('year-range').addEventListener('input',e=>selectYear(data[Number(e.target.value)][0]));
   $('total-year').addEventListener('click',()=>selectYear(null));
@@ -129,11 +130,11 @@ function renderChart(){
 }
 function clearChart(canvas){const ctx=canvas.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);}
 function stopPlayback(){if(playTimer){clearInterval(playTimer);playTimer=null;}const button=$('play-years');if(button)button.textContent='▶ Play';}
-function syncYearControl(data){const range=$('year-range');if(range)range.value=selectedYear===null?0:data.findIndex(x=>x[0]===selectedYear);const label=document.querySelector('.year-current');if(label)label.textContent=selectedYear??'Total';}
+function syncYearControl(data){const range=$('year-range');if(range)range.value=selectedYear===null?0:data.findIndex(x=>x[0]===selectedYear);const label=document.querySelector('.year-current');if(label)label.textContent=selectedYear??(selected()?.aggregation_type==='slowly_changing'?'Final':'Total');}
 function renderChartBars(data){
   const canvas=$('year-chart'),ctx=canvas.getContext('2d'),rect=canvas.getBoundingClientRect(),ratio=window.devicePixelRatio||1,h=canvas.clientHeight||130;canvas.width=Math.round(rect.width*ratio);canvas.height=Math.round(h*ratio);ctx.scale(ratio,ratio);const w=rect.width,p={l:42,r:10,t:9,b:28},max=Math.max(...data.map(x=>x[1]),1),plotW=w-p.l-p.r,plotH=h-p.t-p.b;
   ctx.clearRect(0,0,w,h);ctx.strokeStyle='#78867e';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p.l,p.t);ctx.lineTo(p.l,h-p.b);ctx.lineTo(w-p.r,h-p.b);ctx.stroke();ctx.font='10px Arial';ctx.fillStyle='#334239';ctx.textAlign='right';ctx.fillText(displayValue(max),p.l-6,p.t+5);ctx.fillText('0',p.l-6,h-p.b+3);
-  const step=plotW/data.length,bw=Math.max(4,Math.min(36,step*.62));data.forEach(([year,value],i)=>{const bh=value/max*(plotH-4),x=p.l+i*step+(step-bw)/2,y=h-p.b-bh;ctx.fillStyle=Number(year)===selectedYear?'#122906':'#315d24';ctx.fillRect(x,y,bw,bh);ctx.textAlign='center';ctx.fillStyle='#28382d';ctx.fillText(String(year),x+bw/2,h-8);});
+  const step=plotW/data.length,bw=1.3*Math.max(4,Math.min(36,step*.62));data.forEach(([year,value],i)=>{const bh=value/max*(plotH-4),x=p.l+i*step+(step-bw)/2,y=h-p.b-bh;ctx.fillStyle=Number(year)===selectedYear?'#122906':'#315d24';ctx.fillRect(x,y,bw,bh);ctx.textAlign='center';ctx.fillStyle='#28382d';ctx.fillText(String(year),x+bw/2,h-8);});
 }
 async function renderMap(){if(page==='county'&&!map)return;try{if(page==='national')await renderNational();else if(page==='state')await renderState();else await renderCounty();}catch(err){showMessage(`Map unavailable: ${err.message}`);}}
 function populateDropdowns(){
