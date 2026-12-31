@@ -166,6 +166,17 @@ def read_id_file(path: Path, measure_ids: set[str] | None = None) -> set[str]:
     return values
 
 
+def parse_measure_year(value: str) -> int | None:
+    """Parse the date formats present in EPA measure event exports."""
+    text = str(value or "").strip()
+    for date_format in ("%Y-%m-%d", "%Y%m%d", "%m/%d/%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(text, date_format).year
+        except ValueError:
+            continue
+    return None
+
+
 def main() -> int:
     current_year = datetime.now(timezone.utc).year
     first_included_year = current_year - DATA_YEAR_LIMIT
@@ -257,12 +268,9 @@ def main() -> int:
                 date = str(row.get("monitoring_period_end_date", ""))
                 if registry:
                     effluent_ids.add(registry)
-                    try:
-                        year = int(date[:4])
-                        if first_included_year <= year <= current_year:
-                            location_years["echo_effluent_violations"][registry].add(year)
-                    except (TypeError, ValueError):
-                        pass
+                    year = parse_measure_year(date)
+                    if year is not None and first_included_year <= year <= current_year:
+                        location_years["echo_effluent_violations"][registry].add(year)
     location_sets["echo_effluent_violations"] = {
         key: 1 for key in effluent_ids if location_years["echo_effluent_violations"].get(key)
     }
