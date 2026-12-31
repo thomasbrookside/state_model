@@ -21,6 +21,7 @@ CONFIG = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
 OUT = HERE / "data" / "output"
 API = "https://api.census.gov/data"
 CENSUS_API_KEY = os.environ.get("CENSUS_API_KEY", "").strip()
+CACHE_VERSION = 2
 
 
 def get_json(url: str) -> list[list[str]]:
@@ -28,7 +29,7 @@ def get_json(url: str) -> list[list[str]]:
     last_error: Exception | None = None
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
+            with urllib.request.urlopen(request, timeout=300) as response:
                 body = response.read().decode("utf-8-sig").strip()
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace").strip()
@@ -38,6 +39,11 @@ def get_json(url: str) -> list[list[str]]:
                 break
             if attempt < 2:
                 time.sleep(attempt + 1)
+            continue
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_error = exc
+            if attempt < 2:
+                time.sleep(2 ** attempt)
             continue
         try:
             if not body:
@@ -94,7 +100,7 @@ def main() -> int:
     if cache.exists() and metadata.exists() and not args.refresh:
         try:
             stamp = datetime.fromisoformat(json.loads(metadata.read_text(encoding="utf-8"))["fetched_at_utc"])
-            if (datetime.now(timezone.utc) - stamp).days <= CONFIG["cache_max_age_days"]:
+            if (datetime.now(timezone.utc) - stamp).days <= CONFIG["cache_max_age_days"] and json.loads(metadata.read_text(encoding="utf-8")).get("pipeline_version") == CACHE_VERSION:
                 data = json.loads(cache.read_text(encoding="utf-8"))
                 for name in ("state", "county"):
                     write(OUT / f"{name}_counts_by_year.json", data[name])
@@ -129,7 +135,9 @@ def main() -> int:
         state_data: dict[str, dict[str, str]] = {}
         county_data: dict[str, dict[str, str]] = {}
         for table, items in tables.items():
-            fields = sorted({field for item in items for field in item["expression"].split("+")})
+            fields = sorted({field for item in items
+                             for expression in (item["expression"], item.get("denominator_expression", ""))
+                             for field in expression.split("+") if field})
             for geo, target, code_key in (("state:*", state_data, "state"), ("county:*", county_data, "county")):
                 for attempt in range(3):
                     try:
@@ -144,6 +152,8 @@ def main() -> int:
                             # available measures when an older vintage omits one.
                             for item in items:
                                 item_fields = item["expression"].split("+")
+                                if item.get("denominator_expression"):
+                                    item_fields.extend(item["denominator_expression"].split("+"))
                                 try:
                                     for row in fetch(year, item_fields, geo):
                                         geo_id = row["state"] if code_key == "state" else row["state"] + row["county"]
@@ -161,10 +171,16 @@ def main() -> int:
             for target, source, geo_key in ((state_rows, state_data, "state_fips"), (county_rows, county_data, "county_fips")):
                 for geo, row in source.items():
                     values = [row.get(field, "") for field in fields]
-                    if any(not value or value == "-" for value in values):
+                    denominator_expression = item.get("denominator_expression", "")
+                    denominator_values = [row.get(field, "") for field in denominator_expression.split("+")] if denominator_expression else []
+                    if any(not value or value == "-" for value in values + denominator_values):
                         continue
+                    estimate = sum(float(value) for value in values)
+                    if item.get("is_percent"):
+                        denominator = sum(float(value) for value in denominator_values)
+                        estimate = estimate * denominator / 100
                     target.append({"measure_id": item["id"], geo_key: geo, "measure_year": year,
-                                   "measure_value": sum(int(float(value)) for value in values)})
+                                   "measure_value": round(estimate)})
     payload = {"state": state_rows, "county": county_rows}
     write(cache, state_rows + county_rows)
     # Store the two scopes in the cache so a later cache hit can reconstruct outputs.
@@ -173,7 +189,8 @@ def main() -> int:
     os.replace(temp, cache)
     write(OUT / "state_counts_by_year.json", state_rows)
     write(OUT / "county_counts_by_year.json", county_rows)
-    write(metadata, {"latest_acs_year": latest, "fetched_at_utc": datetime.now(timezone.utc).isoformat()})
+    write(metadata, {"latest_acs_year": latest, "fetched_at_utc": datetime.now(timezone.utc).isoformat(),
+                     "pipeline_version": CACHE_VERSION})
     print(f"Wrote ACS years {latest - 9}–{latest}: {len(state_rows)} state and {len(county_rows)} county rows")
     return 0
 
