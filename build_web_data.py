@@ -228,8 +228,8 @@ def main() -> int:
     # the latest available value for each geography in that window.
     measure_types = {row["measure_key"]: row.get("aggregation_type", "cumulative")
                      for row in options}
-    annual_ids = {row["measure_id"] for row in state_years}
-    for measure_id in annual_ids:
+    aggregated_year_ids = {row["measure_id"] for row in state_years}
+    for measure_id in aggregated_year_ids:
         for source, target in ((state_years, states), (county_years, counties)):
             totals: Counter[str] = Counter()
             latest: dict[str, tuple[int, int | float]] = {}
@@ -363,6 +363,9 @@ def main() -> int:
 
     write_json(WEB_DATA / "states.json", states)
     write_json(WEB_DATA / "counties.json", counties)
+    # ICIS Air yearly rows are added below the ACS/ECHO aggregation block, so
+    # determine the final export set only after every annual measure is loaded.
+    annual_ids = {row["measure_id"] for row in state_years}
     state_years = [row for row in state_years if row["measure_id"] in annual_ids]
     county_years = [row for row in county_years if row["measure_id"] in annual_ids]
     write_json(WEB_DATA / "state_years.json", state_years)
