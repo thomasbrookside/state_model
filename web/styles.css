@@ -29,9 +29,9 @@
 .selection-card{display:flex;flex-direction:column;gap:12px;text-align:center}
 .selection-card select{margin:0}
 @media(min-width:851px){
-  .layout{grid-template-columns:minmax(0,60%) minmax(270px,27%);column-gap:6.5%}
-  .visual-column{grid-template-rows:minmax(0,1fr) 155px}
-  .side-column{padding-top:9vh}
+  .layout{width:89.5vw;max-width:none;height:96vh;height:96dvh;margin:2vh 0 2vh 4vw;grid-template-columns:60vw 27vw;column-gap:2.5vw}
+  .visual-column{grid-template-rows:minmax(0,84.375fr) minmax(0,15.625fr)}
+  .side-column{padding-top:7vh}
   .selection-card{padding:30px;box-shadow:4px 3px 8px 1px #969696}
 }
 @media(max-width:850px){
