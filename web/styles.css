@@ -39,4 +39,5 @@
   .visual-column{grid-template-rows:minmax(0,1fr) 122px}
   .selection-card{gap:7px}
 }
-.source-attribution{margin:10px 2px 0;padding:9px 11px;border-left:3px solid #74877a;background:#f5f7f4;color:#f5f7f4;font-size:11px;line-height:1.4}
+.source-attribution{margin:12px 0 0;padding:9px 11px;border-left:3px solid #74877a;background:#f5f7f4;color:#50635a;font-size:11px;line-height:1.4}
+.measure-info{position:relative;margin-top:18px;min-height:32px}.taskbarDiv{display:flex;justify-content:flex-end;gap:5px}.taskbarDiv button{border:1px solid #b9c9c0;border-radius:3px;background:#fff;color:#35523b;padding:5px 9px;font:12px Arial,Helvetica,sans-serif;cursor:pointer}.taskbarDiv button:hover,.taskbarDiv button[aria-pressed="true"]{background:#edf5ee}.infoDiv{position:relative;margin-top:8px;max-height:calc(61vh - 45px);overflow-y:auto;background:#fff;padding:22px 24px;box-shadow:4px 3px 8px 1px #969696;font-size:13px;display:block;opacity:0;transform:translateY(-5px);transition:opacity .18s ease,transform .18s ease}.infoDiv[hidden]{display:none}.infoDiv.is-open{opacity:1;transform:translateY(0)}.infoDiv h2{font-size:15px;margin-bottom:12px}.infoDiv p{margin-bottom:0}

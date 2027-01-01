@@ -29,6 +29,8 @@ async function loadCurrentLocations(){
   locationsCache.set(cacheKey,locations);
 }
 function selected(){return choices.find(x=>x.measure_key===measureKey)||null;}
+function renderMeasureInfo(){const choice=selected(),description=$('description-info'),provenance=$('provenance-info');if(!description||!provenance)return;description.replaceChildren();provenance.replaceChildren();const add=(parent,title,body)=>{const heading=document.createElement('h2');heading.textContent=title;const p=document.createElement('p');p.textContent=body||'Select a measure to view its information.';parent.append(heading,p);};add(description,choice?.measure_label||'Description',choice?.description||'Select a measure to view its description.');if(choice?.nass_disclaimer){const note=document.createElement('p');note.className='source-attribution';note.textContent='This product uses the NASS API but is not endorsed or certified by NASS.';description.append(note);}add(provenance,'Provenance',choice?.provenance||'Select a measure to view its provenance.');}
+function setupInfoTabs(){const buttons=[...document.querySelectorAll('[data-info-tab]')],panels={description:$('description-info'),provenance:$('provenance-info')};buttons.forEach(button=>button.addEventListener('click',()=>{const panel=panels[button.dataset.infoTab],wasOpen=!panel.hidden;Object.values(panels).forEach(p=>{p.classList.remove('is-open');p.hidden=true;});buttons.forEach(b=>b.setAttribute('aria-pressed','false'));if(!wasOpen){panel.hidden=false;requestAnimationFrame(()=>panel.classList.add('is-open'));button.setAttribute('aria-pressed','true');}}));}
 function metricValue(rows, geo, measure=measureKey){const row=rows.find(x=>x.measure_id===measure&&x.geo_id===geo);return row?Number(row.value):0;}
 function currentRows(rows){
   if(selectedYear===null)return rows;
@@ -148,7 +150,8 @@ function populateDropdowns(){
   const updateSecond=()=>{const seconds=[...new Set(choices.filter(x=>x.top_level===top.value).map(x=>x.second_level))];const selectedChoice=choices.find(x=>x.measure_key===measureKey&&x.top_level===top.value);set(second,seconds,selectedChoice?.second_level||'','Select a source',!top.value);updateMeasures();};
   updateSecond();top.addEventListener('change',()=>{measureKey='';updateSecond();changeMeasure();});second.addEventListener('change',()=>{measureKey='';updateMeasures();changeMeasure();});measure.addEventListener('change',()=>{measureKey=choices.find(x=>x.measure_label===measure.value&&x.top_level===top.value&&x.second_level===second.value)?.measure_key||'';changeMeasure();});
 }
-async function changeMeasure(){selectedYear=null;stopPlayback();updateNav();renderChart();if($('selected-summary'))$('selected-summary').textContent=selected()?.measure_label||'';if(!measureKey){if(window.d3)d3.select('#map').selectAll('svg').remove();if(map)map.remove();map=null;shapeLayer=null;locationLayer=null;locations=[];showMessage('Choose a measure to populate the map.');return;}if(!countyCode){const first=counties.find(x=>x.measure_id===measureKey&&x.geo_id.startsWith(stateCode));countyCode=first?.geo_id||'';}await loadCurrentLocations();if(page==='county'&&!map)initMap();await renderMap();}
+function changeMeasureInfo(){renderMeasureInfo();}
+async function changeMeasure(){selectedYear=null;stopPlayback();renderMeasureInfo();updateNav();renderChart();if($('selected-summary'))$('selected-summary').textContent=selected()?.measure_label||'';if(!measureKey){if(window.d3)d3.select('#map').selectAll('svg').remove();if(map)map.remove();map=null;shapeLayer=null;locationLayer=null;locations=[];showMessage('Choose a measure to populate the map.');return;}if(!countyCode){const first=counties.find(x=>x.measure_id===measureKey&&x.geo_id.startsWith(stateCode));countyCode=first?.geo_id||'';}await loadCurrentLocations();if(page==='county'&&!map)initMap();await renderMap();}
 function updateNav(){document.querySelectorAll('nav a').forEach(a=>{const q=new URLSearchParams({measure:measureKey,state:stateCode});if(countyCode)q.set('county',countyCode);a.href=`${a.getAttribute('href').split('?')[0]}?${q.toString()}`;});const allStates=document.querySelector('.back-link[href^="index.html"]');if(allStates)allStates.href=`index.html?measure=${encodeURIComponent(measureKey)}`;if($('back-state'))$('back-state').href=`state.html?measure=${encodeURIComponent(measureKey)}&state=${encodeURIComponent(stateCode)}`;}
 async function start(){
   try{
@@ -156,7 +159,7 @@ async function start(){
     choices=csvRows(csv);states=s;counties=c;stateYears=sy;countyYears=cy;
     if(!choices.some(x=>x.measure_key===measureKey))measureKey='';
     if(measureKey&&!countyCode){const first=counties.find(x=>x.measure_id===measureKey&&x.geo_id.startsWith(stateCode));countyCode=first?.geo_id||'';}
-    populateDropdowns();updateNav();
+    populateDropdowns();setupInfoTabs();renderMeasureInfo();updateNav();
     renderChart();
     if(measureKey){await loadCurrentLocations();if(page==='county')initMap();await renderMap();}
     else showMessage('Choose a measure to populate the map.');
