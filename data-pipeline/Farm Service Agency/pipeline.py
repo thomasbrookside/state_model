@@ -19,6 +19,7 @@ import xml.etree.ElementTree as ET
 from io import BytesIO
 from collections import defaultdict
 from datetime import datetime, timezone
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -254,12 +255,27 @@ def workbook_sheet(archive: zipfile.ZipFile, sheet_name: str):
         if sheet_path is None:
             raise RuntimeError(f"Excel workbook is missing the {sheet_name} tab")
         rows = iter(worksheet_rows(workbook, sheet_path))
-        try:
-            headers = next(rows)
-        except StopIteration:
-            raise RuntimeError(f"Excel {sheet_name} tab is empty")
+        headers = None
+        buffered: list[list[str]] = []
+        for candidate in rows:
+            buffered.append(candidate)
+            normalized = {norm_header(str(value)) for value in candidate}
+            has_state = any(value in {"state", "statecode", "statefips", "statefp", "statefipscode"}
+                            or (value.startswith("state") and ("code" in value or "fips" in value or value.endswith("fp")))
+                            for value in normalized)
+            has_county = any(value in {"county", "countycode", "countyfips", "countyfp", "countyfipscode"}
+                             or (value.startswith("county") and ("code" in value or "fips" in value or value.endswith("fp")))
+                             for value in normalized)
+            if has_state and has_county:
+                headers = candidate
+                break
+            if len(buffered) >= 30:
+                break
+        if headers is None:
+            raise RuntimeError(f"Could not find a state and county header row in Excel {sheet_name} tab")
         names = [str(value).strip() for value in headers]
-        for values in rows:
+        header_index = buffered.index(headers)
+        for values in chain(buffered[header_index + 1:], rows):
             if any(str(value).strip() for value in values):
                 yield {names[index]: values[index] if index < len(values) else ""
                        for index in range(len(names)) if names[index]}
@@ -278,8 +294,8 @@ def yearly_totals(archive: zipfile.ZipFile, year: int) -> tuple[dict[str, dict[t
         if norm_header(field(row, "state code", "state fips", "state")) in {"statecode", "statefips", "state"}:
             continue
         stats["crop_rows"] += 1
-        state = field(row, "state code", "state fips", "state")
-        county = field(row, "county code", "county fips", "county")
+        state = field(row, "state code", "state fips", "state fips code", "state fp", "state")
+        county = field(row, "county code", "county fips", "county fips code", "county fp", "county")
         if not state or not county:
             stats["unusable_geography_rows"] += 1
             continue
@@ -306,8 +322,8 @@ def yearly_totals(archive: zipfile.ZipFile, year: int) -> tuple[dict[str, dict[t
         if norm_header(field(row, "state code", "state fips", "state")) in {"statecode", "statefips", "state"}:
             continue
         stats["farm_count_rows"] += 1
-        state = field(row, "state code", "state fips", "state")
-        county = field(row, "county code", "county fips", "county")
+        state = field(row, "state code", "state fips", "state fips code", "state fp", "state")
+        county = field(row, "county code", "county fips", "county fips code", "county fp", "county")
         count_text = field(row, "farm count", "all farm count", "count", "farms")
         if not state or not county or not count_text:
             continue
