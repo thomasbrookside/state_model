@@ -162,7 +162,8 @@ def main() -> int:
         "unit": "Project_Size", "geography": "Source state/county FIPS; invalid and non-county FIPS excluded.",
         "measures": qa_measures}, pretty=True)
     write_json(OUT / "manifest.json", {"generated_at_utc": now(), "source_url": SOURCE_URL,
-        "outputs": outputs + ["qa_summary.json"], "measure_ids": list(MEASURES), "year_window": years}, pretty=True)
+        "aggregation_type": "slowly_changing", "outputs": outputs + ["qa_summary.json"],
+        "measure_ids": list(MEASURES), "year_window": years}, pretty=True)
     print(f"Built six USDA Rural Development measures for {years[0]}–{years[-1]}.")
     return 0
 

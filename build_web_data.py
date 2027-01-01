@@ -234,6 +234,11 @@ def main() -> int:
         add_rows(states, measure_id, read_count_rows(ag_census / f"{measure_id}_state_counts.json", "state_fips"))
         add_rows(counties, measure_id, read_count_rows(ag_census / f"{measure_id}_county_counts.json", "county_fips"))
 
+    forest_service = PIPE / "US Forest Service Acreage" / "data" / "output"
+    for measure_id in ("forest_service_owned_acres", "national_grasslands_acres"):
+        add_rows(states, measure_id, read_count_rows(forest_service / f"{measure_id}_state_counts.json", "state_fips"))
+        add_rows(counties, measure_id, read_count_rows(forest_service / f"{measure_id}_county_counts.json", "county_fips"))
+
     rd_multifamily = PIPE / "USDA Rural Development Multifamily" / "data" / "output"
     rd_measure_ids = (
         "usda_rd_multifamily_units", "usda_rd_elderly_units", "usda_rd_section_515_units",
@@ -416,6 +421,51 @@ def main() -> int:
                 chunk_count += 1
         write_json(measure_dir / "index.json", index)
         location_chunks[measure_id] = chunk_count
+
+    # Forest Service polygon measures are published as one simplified GeoJSON
+    # FeatureCollection per county so the county page fetches only its shape.
+    forest_output = PIPE / "US Forest Service Acreage" / "data" / "output"
+    polygon_measure_ids = ("forest_service_owned_acres", "national_grasslands_acres")
+    for measure_id in polygon_measure_ids:
+        source_path = forest_output / f"{measure_id}_county_polygons.json"
+        source = read_json(source_path, {"type": "FeatureCollection", "features": []})
+        by_county: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for feature in source.get("features", []):
+            properties = feature.get("properties", {})
+            county = str(properties.get("county_fips", ""))
+            if len(county) == 5:
+                by_county[county].append(feature)
+        measure_dir = WEB_DATA / "locations" / measure_id
+        if measure_dir.exists():
+            shutil.rmtree(measure_dir)
+        index: dict[str, dict[str, list[str]]] = defaultdict(dict)
+        for county, features in sorted(by_county.items()):
+            chunks: list[list[dict[str, Any]]] = []
+            chunk: list[dict[str, Any]] = []
+            chunk_size = len('{"type":"FeatureCollection","features":[]}')
+            for feature in features:
+                feature_size = len(json.dumps(feature, separators=(",", ":"), ensure_ascii=False).encode("utf-8")) + 1
+                if feature_size > 4 * 1024 * 1024:
+                    raise ValueError(f"A simplified polygon exceeds 4 MB: {measure_id}/{county}")
+                if chunk and chunk_size + feature_size > 4 * 1024 * 1024:
+                    chunks.append(chunk)
+                    chunk = []
+                    chunk_size = len('{"type":"FeatureCollection","features":[]}')
+                chunk.append(feature)
+                chunk_size += feature_size
+            if chunk:
+                chunks.append(chunk)
+            files = []
+            for offset, chunk_features in enumerate(chunks):
+                filename = f"{county}-{offset:03}.json"
+                write_json(measure_dir / filename, {"type": "FeatureCollection", "features": chunk_features})
+                size = (measure_dir / filename).stat().st_size
+                if size >= 50 * 1024 * 1024:
+                    raise ValueError(f"Polygon location file exceeds the 50 MB project limit: {measure_id}/{filename} ({size} bytes)")
+                files.append(filename)
+            index[county[:2]][county] = files
+        write_json(measure_dir / "index.json", index)
+        location_chunks[measure_id] = sum(len(files) for county_map in index.values() for files in county_map.values())
 
     write_json(WEB_DATA / "states.json", states)
     write_json(WEB_DATA / "counties.json", counties)

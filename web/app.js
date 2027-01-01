@@ -19,13 +19,22 @@ async function json(path){const r=await fetch(DATA+path);if(!r.ok)throw new Erro
 async function boundary(url){const r=await fetch(url);if(!r.ok)throw new Error('Map boundaries could not be loaded');return r.json();}
 async function loadCurrentLocations(){
   if(page!=='county')return;
-  const cacheKey=`${measureKey}/${stateCode}`;
+  const locationType=selected()?.location_type||'none';
+  if(locationType==='none'){locations=[];return;}
+  const cacheKey=`${measureKey}/${stateCode}/${locationType==='polygon'?countyCode:''}`;
   if(locationsCache.has(cacheKey)){locations=locationsCache.get(cacheKey);return;}
   try{
-    const index=await json(`locations/${measureKey}/index.json`), files=index[stateCode]||[];
-    const parts=await Promise.all(files.map(file=>json(`locations/${measureKey}/${file}`)));
-    locations=parts.flat();
-  }catch{locations=[];}
+    const index=await json(`locations/${measureKey}/index.json`);
+    if(locationType==='polygon'){
+      const files=index[stateCode]?.[countyCode]||[];
+      const parts=await Promise.all(files.map(file=>json(`locations/${measureKey}/${file}`)));
+      locations={type:'FeatureCollection',features:parts.flatMap(part=>part.features||[])};
+    }else{
+      const files=index[stateCode]||[];
+      const parts=await Promise.all(files.map(file=>json(`locations/${measureKey}/${file}`)));
+      locations=parts.flat();
+    }
+  }catch{locations=locationType==='polygon'?{type:'FeatureCollection',features:[]}:[];}
   locationsCache.set(cacheKey,locations);
 }
 function selected(){return choices.find(x=>x.measure_key===measureKey)||null;}
@@ -103,9 +112,15 @@ async function renderCounty(){
   shapeLayer?.remove();
   if(feature){shapeLayer=L.geoJSON(feature,{style:{color:'#284a2a',weight:3,fillColor:'#7cba80',fillOpacity:.18}}).addTo(map);map.fitBounds(shapeLayer.getBounds(),{padding:[22,22]});const p=feature.properties||{};$('page-title').textContent=`${p.NAME||'County'}, ${stateNames[stateCode]||''}`.replace(', ',' · ');}
   locationLayer.clearLayers();
-  const pointRows=locations.filter(x=>x.county===countyCode&&x.state===stateCode&&(selectedYear===null||!Array.isArray(x.years)||x.years.includes(selectedYear)));
-  pointRows.forEach(x=>{const marker=L.circleMarker([x.lat,x.lon],{radius:5,weight:1.5,color:'#fff',fillColor:'#18370d',fillOpacity:.9}).addTo(locationLayer);marker.bindPopup(`<strong>${escapeHtml(x.name)}</strong><br>${displayValue(Number(x.value)||1)}`);});
-  showMessage('');
+  const polygonLocations=selected()?.location_type==='polygon';
+  if(polygonLocations){
+    const features=(locations.features||[]).filter(x=>x.properties?.county_fips===countyCode&&x.properties?.state_fips===stateCode);
+    L.geoJSON({type:'FeatureCollection',features},{style:{color:'#18370d',weight:1,fillColor:'#4c873f',fillOpacity:.58},onEachFeature:(feature,layer)=>{const p=feature.properties||{};layer.bindPopup(`<strong>${escapeHtml(p.name||'Forest Service land')}</strong><br>${escapeHtml(p.land_unit_type||'')}<br>${displayValue(Number(p.acres)||0)} acres`);}}).addTo(locationLayer);
+  }else{
+    const pointRows=locations.filter(x=>x.county===countyCode&&x.state===stateCode&&(selectedYear===null||!Array.isArray(x.years)||x.years.includes(selectedYear)));
+    pointRows.forEach(x=>{const marker=L.circleMarker([x.lat,x.lon],{radius:5,weight:1.5,color:'#fff',fillColor:'#18370d',fillOpacity:.9}).addTo(locationLayer);marker.bindPopup(`<strong>${escapeHtml(x.name)}</strong><br>${displayValue(Number(x.value)||1)}`);});
+  }
+  showMessage(polygonLocations?'Land polygons · select a polygon for its unit and acreage':'');
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function showLegend(max,help){$('legend').innerHTML='';}

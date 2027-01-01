@@ -4,7 +4,7 @@ This pipeline creates six annual units measures from USDA Rural Development's pu
 
 ## Time and geography
 
-The source's `Date_Of_Operation` is the start date. A project contributes in year Y when its date is on or before January 1 of Y. Thus a project that began after January 1 first appears in the following year. The pipeline emits the most recent ten calendar years, including the current year. Annual state and county values sum units for projects qualifying by that year's January 1. The exporter sums these annual values for the displayed cumulative total.
+The source's `Date_Of_Operation` is the start date. A project contributes in year Y when its date is on or before January 1 of Y. Thus a project that began after January 1 first appears in the following year. The pipeline emits the most recent ten calendar years, including the current year. Annual state and county values sum units for projects qualifying by that year's January 1. These are slowly changing measures: the map displays each geography's latest available annual value, not a sum across years.
 
 Source state and county FIPS are normalized to two and three digits. Rows without a usable state/county FIPS, valid `Project_Size`, or operation date are excluded from counts and locations. A location requires valid source latitude and longitude; its display name is `Project_Name - Project_Size Units` (with a fallback name if the project name is blank). Properties with missing coordinates remain included in state and county counts. No external geography assignment is used because the source provides FIPS.
 
