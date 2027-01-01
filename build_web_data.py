@@ -225,6 +225,15 @@ def main() -> int:
                     target.append({"measure_id": measure_id, "geo_id": str(row[geo_key]),
                                    "year": year, "value": int(row["measure_value"])})
 
+    ag_census = PIPE / "USDA 2022 Census of Agriculture" / "data" / "output"
+    for measure_id in (
+        "usda_2022_cattle_inventory", "usda_2022_hog_inventory", "usda_2022_sheep_inventory",
+        "usda_2022_goat_inventory", "usda_2022_horse_inventory", "usda_2022_poultry_inventory",
+        "usda_2022_animal_inventory",
+    ):
+        add_rows(states, measure_id, read_count_rows(ag_census / f"{measure_id}_state_counts.json", "state_fips"))
+        add_rows(counties, measure_id, read_count_rows(ag_census / f"{measure_id}_county_counts.json", "county_fips"))
+
     acs = PIPE / "Census" / "data" / "output"
     acs_meta = read_json(acs / "acs_estimates.metadata.json", {})
     latest_acs_year = int(acs_meta.get("latest_acs_year", current_year))

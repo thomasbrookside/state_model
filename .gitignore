@@ -3,3 +3,4 @@
 /data-pipeline/**/data/
 /data-pipeline/**/__pycache__/
 *.py[cod]
+/NASS_API.txt

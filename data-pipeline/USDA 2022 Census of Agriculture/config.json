@@ -1,0 +1,11 @@
+{
+  "source_system": "USDA NASS Quick Stats API",
+  "api_documentation": "https://quickstats.nass.usda.gov/api",
+  "api_key_file": "../../NASS_API.txt",
+  "source_desc": "CENSUS",
+  "sector_desc": "ANIMALS & PRODUCTS",
+  "year": 2022,
+  "statisticcat_desc": "INVENTORY",
+  "http_timeout_seconds": 180,
+  "max_records_per_request": 50000
+}
