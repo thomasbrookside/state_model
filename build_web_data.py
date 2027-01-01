@@ -234,6 +234,27 @@ def main() -> int:
         add_rows(states, measure_id, read_count_rows(ag_census / f"{measure_id}_state_counts.json", "state_fips"))
         add_rows(counties, measure_id, read_count_rows(ag_census / f"{measure_id}_county_counts.json", "county_fips"))
 
+    rd_multifamily = PIPE / "USDA Rural Development Multifamily" / "data" / "output"
+    rd_measure_ids = (
+        "usda_rd_multifamily_units", "usda_rd_elderly_units", "usda_rd_section_515_units",
+        "usda_rd_section_514_farm_labor_units", "usda_rd_revitalization_units", "usda_rd_tax_credit_units",
+    )
+    location_years: dict[str, dict[str, set[int]]] = defaultdict(lambda: defaultdict(set))
+    for measure_id in rd_measure_ids:
+        for path, geo_key, target in (
+            (rd_multifamily / f"{measure_id}_state_counts_by_year.json", "state_fips", state_years),
+            (rd_multifamily / f"{measure_id}_county_counts_by_year.json", "county_fips", county_years),
+        ):
+            for row in read_json(path, []):
+                year = int(row["measure_year"])
+                if first_included_year <= year <= current_year:
+                    target.append({"measure_id": measure_id, "geo_id": str(row[geo_key]),
+                                   "year": year, "value": int(row["measure_value"])})
+        for row in read_json(rd_multifamily / f"{measure_id}_locations.json", []):
+            source_id = str(row.get("id", ""))
+            if source_id and row.get("lat") is not None and row.get("lon") is not None:
+                location_years[measure_id][source_id].update(int(year) for year in row.get("years", []))
+
     acs = PIPE / "Census" / "data" / "output"
     acs_meta = read_json(acs / "acs_estimates.metadata.json", {})
     latest_acs_year = int(acs_meta.get("latest_acs_year", current_year))
@@ -303,7 +324,6 @@ def main() -> int:
     add_rows(counties, "icis_air_violations", air_county_totals)
 
     location_sets: dict[str, dict[str, float]] = {}
-    location_years: dict[str, dict[str, set[int]]] = defaultdict(lambda: defaultdict(set))
     location_sets["epa_echo_facilities"] = {key: 1 for key in locations}
 
     effluent_locations = read_measure_locations("echo_effluent_violations")
@@ -346,6 +366,18 @@ def main() -> int:
                 if registry and row.get("RSEI_INHALATION_WEIGHT"):
                     rsei_weights[registry] += float(row["RSEI_INHALATION_WEIGHT"])
     location_sets["rsei_weighted_facilities"] = dict(rsei_weights)
+    for measure_id in rd_measure_ids:
+        location_sets[measure_id] = {}
+        source_path = rd_multifamily / f"{measure_id}_locations.json"
+        for row in read_json(source_path, []):
+            source_id = str(row.get("id", ""))
+            if not source_id or row.get("lat") is None or row.get("lon") is None:
+                continue
+            locations[source_id] = {"id": source_id, "name": row.get("name") or "USDA Rural Development project",
+                                    "state": str(row.get("state", "")), "county": str(row.get("county", "")),
+                                    "lat": row["lat"], "lon": row["lon"]}
+            location_sets[measure_id][source_id] = float(row.get("value", 0))
+            location_years[measure_id][source_id].update(int(year) for year in row.get("years", []))
     rsei_state: Counter[str] = Counter()
     rsei_county: Counter[str] = Counter()
     for registry, value in rsei_weights.items():

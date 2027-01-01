@@ -8,3 +8,5 @@ Begin by identifying:
 Then propose or implement the smallest change that fits the existing patterns. Keep source downloads and intermediate data in the measure’s ignored data folder; produce documented, repeatable outputs with QA and provenance. Use shared state and county count files with `measure_id`; include annual files only when the measure has a defensible time series. Keep location data separate and partitioned by state when applicable. Reuse established FIPS and location assignments where appropriate.
 
 Document the measure definition, joins, exclusions, run steps, and outputs in the measure README. Check the measure’s integration with the shared web exporter and measure options only as needed. If a key definition or source assumption is unclear, state the assumption or ask me before encoding it. Report the files changed and any focused checks performed.
+
+For each measure, create a Description and a Provenance.  The Description should in plain English briefly describe what the measure is, in whatever detail fits in 300 words or less.  The Provenance should also be a plain English description of how the pipeline that creates the measure works.

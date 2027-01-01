@@ -7,3 +7,5 @@ The project should adhere to the broadest extent possible to the following princ
 5. Any data employed within the project should have a clearly documented acquisition path and the process of extracting and transforming that data should be repeatable
 6. Format small JSON outputs for human readability; keep large machine-delivery files compact to control storage and transfer size
 7. Store state and county measure counts in shared files, with each record identified by measure_id. Keep all facility location data in separate files by measure to manage file size and support delivery
+8. Keep all files under 50 MB for GitHub constraints.
+9. When creating BAT files, make sure the command window does not close when the script completes or errors out. Prompt the user to hit a key before it closes.
