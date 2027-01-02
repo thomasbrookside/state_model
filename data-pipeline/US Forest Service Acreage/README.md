@@ -9,9 +9,9 @@ Both values are acres. The Forest Service's Forests by the Numbers layer is an a
 
 ## Geography and processing
 
-The source layer is already divided by political boundaries and exposes `statename`, `countyname`, and `gis_acres`. The pipeline downloads only records where `ownerclassification` is `USDA FOREST SERVICE`, caches the returned attributes and geometries under the ignored `data/raw/` folder, maps state and county names to the shared 2026 Census TIGER county DBF, and sums acres by county and state. County name normalization removes common suffixes such as County, Parish, Borough, and Municipio. Rows that cannot be matched are listed in `qa_summary.json` and reported to stderr. Acres are summed before rounding to whole acres.
+The source layer is already divided by political boundaries and exposes `statename`, `countyname`, and `gis_acres`. The pipeline downloads only records where `ownerclassification` is `USDA FOREST SERVICE`, caches the returned attributes and geometries under the ignored `data/raw/` folder, maps state and county names to shared 2026 Census TIGER FIPS, and sums acres by county and state. County names are normalized for common suffixes and Connecticut planning-region aliases. If an older source county label does not match current TIGER geography, the pipeline intersects that source geometry with the current TIGER county-equivalent polygons and allocates its acreage by the intersected area. Any rows that still cannot be matched are listed in `qa_summary.json` and reported to stderr. Acres are summed before rounding to whole acres.
 
-The pipeline also simplifies each source geometry with topology preservation and writes one feature collection per measure. Source features already follow county boundaries. The web exporter partitions these into county-specific GeoJSON chunks targeting 4 MB each; the browser fetches only the selected county's chunks. The grasslands measure contains only national grassland features.
+The pipeline streams the cached feature collection, simplifies each source geometry with topology preservation, and writes county-partitioned JSON Lines files under `data/output/polygons/`. Source features follow political boundaries except for obsolete county labels, which are clipped to current county-equivalent boundaries during the fallback above. The web exporter converts these to county-specific GeoJSON chunks targeting 4 MB each; the browser fetches only the selected county's chunks. The grasslands measure contains only national grassland features.
 
 The source is a read-only Forest Service analytical layer, not a legal title record. Its description says the layer integrates National Forest System land units and is updated annually to align with the Land Areas Report. The owned measure follows the layer's explicit Forest Service versus Non-Forest Service ownership classification.
 
@@ -20,9 +20,12 @@ The source is a read-only Forest Service analytical layer, not a legal title rec
 From the repository root:
 
 ```powershell
+python -m pip install -r "data-pipeline/EPA ECHO Facilities/requirements.txt"
 python "data-pipeline/US Forest Service Acreage/pipeline.py"
 python build_web_data.py
 ```
+
+The pipeline uses `pyshp` and Shapely, which are listed in the existing EPA facilities requirements. The first source download is large; the pipeline caches it locally and reuses it for up to one year unless `--refresh` is passed.
 
 Pass `--refresh` to replace the cached source snapshot:
 
